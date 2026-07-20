@@ -2,7 +2,7 @@
   "expo": {
     "name": "Alee Club",
     "slug": "alee-club-talent",
-    "version": "1.0.5",
+    "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "aleeclub",
@@ -12,8 +12,8 @@
     "description": "India's premier beauty pageant & talent platform — auditions, portfolios and Miss & Mr Teen India events curated by Alee Club.",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "app.emergent.glamourauditiond672af65",
-      "buildNumber": "5",
+      "bundleIdentifier": "com.aleeclub.ios",
+      "buildNumber": "1",
       "infoPlist": {
         "NSCameraUsageDescription": "Capture audition photos and videos",
         "NSPhotoLibraryUsageDescription": "Upload portfolio photos to your profile",
@@ -24,7 +24,7 @@
     },
     "android": {
       "package": "com.aleeclub.app",
-      "versionCode": 8,
+      "versionCode": 1,
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#050505"

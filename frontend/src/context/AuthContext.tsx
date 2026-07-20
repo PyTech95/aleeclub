@@ -1,75 +1,147 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
-import { api, setToken, getToken } from '../api';
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+} from 'react';
+
+import { api, getToken, setToken } from '../api';
 import { signOutFromGoogle } from '../utils/googleAuth';
 
-type User = {
+export type User = {
   id: string;
   name: string;
   email: string;
   role: 'participant' | 'admin' | 'judge';
-  [k: string]: any;
+  [key: string]: any;
 } | null;
 
-type AuthContextT = {
+type AuthContextType = {
   user: User;
   loading: boolean;
-  login: (email: string, password: string) => Promise<void>;
-  register: (name: string, email: string, password: string, phone?: string) => Promise<void>;
+
+  login: (
+    email: string,
+    password: string
+  ) => Promise<void>;
+
+  register: (
+    name: string,
+    email: string,
+    password: string,
+    phone?: string
+  ) => Promise<void>;
+
   logout: () => Promise<void>;
+
   refresh: () => Promise<void>;
-  setUser: (u: User) => void;
+
+  setUser: React.Dispatch<React.SetStateAction<User>>;
 };
 
-const AuthContext = createContext<AuthContextT>({} as any);
+const AuthContext = createContext<AuthContextType>(
+  {} as AuthContextType
+);
 
-export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<User>(null);
+export const AuthProvider = ({
+  children,
+}: {
+  children: React.ReactNode;
+}) => {
   const [loading, setLoading] = useState(true);
 
+  const [user, setUser] = useState<User>(null);
+
   useEffect(() => {
-    (async () => {
-      const t = await getToken();
-      if (t) {
-        try {
-          const { data } = await api.get('/auth/me');
-          setUser(data);
-        } catch {
-          await setToken(null);
-        }
-      }
-      setLoading(false);
-    })();
+    restoreSession();
   }, []);
 
-  const login = async (email: string, password: string) => {
-    const { data } = await api.post('/auth/login', { email, password });
+  const restoreSession = async () => {
+    try {
+      const token = await getToken();
+
+      if (!token) {
+        setLoading(false);
+        return;
+      }
+
+      const { data } = await api.get('/auth/me');
+
+      setUser(data);
+    } catch {
+      await setToken(null);
+      setUser(null);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const login = async (
+    email: string,
+    password: string
+  ) => {
+    const { data } = await api.post('/auth/login', {
+      email,
+      password,
+    });
+
     await setToken(data.token);
+
     setUser(data.user);
   };
 
-  const register = async (name: string, email: string, password: string, phone?: string) => {
-    const { data } = await api.post('/auth/register', { name, email, password, phone });
+  const register = async (
+    name: string,
+    email: string,
+    password: string,
+    phone?: string
+  ) => {
+    const { data } = await api.post('/auth/register', {
+      name,
+      email,
+      password,
+      phone,
+    });
+
     await setToken(data.token);
+
     setUser(data.user);
   };
 
   const logout = async () => {
-    await signOutFromGoogle();
+    try {
+      await signOutFromGoogle();
+    } catch {}
+
     await setToken(null);
+
     setUser(null);
   };
 
   const refresh = async () => {
     try {
       const { data } = await api.get('/auth/me');
+
       setUser(data);
     } catch {
+      await setToken(null);
+
       setUser(null);
     }
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, refresh, setUser }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        loading,
+        login,
+        register,
+        logout,
+        refresh,
+        setUser,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );
