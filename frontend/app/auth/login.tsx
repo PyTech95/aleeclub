@@ -23,7 +23,9 @@ export default function AuthScreen() {
   const { setUser } = useAuth();
   const cfg = useAppConfig();
   // On iOS, Google Sign-In needs its own OAuth client id compiled into the app (see app.config.js)
-  const googleEnabled = cfg.google_sign_in_enabled && (Platform.OS !== 'ios' || !!process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID);
+  // Every platform also needs the web client id compiled in (EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID)
+  const googleEnabled = cfg.google_sign_in_enabled && !!process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID
+    && (Platform.OS !== 'ios' || !!process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID);
   const [tab, setTab] = useState<Tab>('email');
   const [appleAvailable, setAppleAvailable] = useState(false);
   const [loading, setLoading] = useState(false);

@@ -51,6 +51,8 @@ ADMIN_PASSWORD = _env_required('ADMIN_PASSWORD')
 # Optional demo account for Apple App Review / Google Play review. Only created when both are set.
 REVIEW_EMAIL = os.environ.get('REVIEW_ACCOUNT_EMAIL', '').strip().lower()
 REVIEW_PASSWORD = os.environ.get('REVIEW_ACCOUNT_PASSWORD', '').strip()
+# Demo events are only for local/dev databases. Off unless explicitly enabled.
+SEED_SAMPLE_EVENTS = os.environ.get('SEED_SAMPLE_EVENTS', '').strip().lower() in ('1', 'true', 'yes')
 
 # AI profile scoring (optional). Uses the Anthropic API directly.
 ANTHROPIC_API_KEY = os.environ.get('ANTHROPIC_API_KEY', '').strip()
@@ -1709,8 +1711,8 @@ async def startup():
             {"$set": {"referral_code": f"ALEE{uuid.uuid4().hex[:6].upper()}", "referred_by": ""}}
         )
 
-    # seed sample events if empty
-    count = await db.events.count_documents({})
+    # seed sample events if empty (dev only, set SEED_SAMPLE_EVENTS=true)
+    count = await db.events.count_documents({}) if SEED_SAMPLE_EVENTS else 1
     if count == 0:
         common = {
             "fee": 120000, "early_bird_fee": 90000,
