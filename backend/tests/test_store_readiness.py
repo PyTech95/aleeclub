@@ -15,6 +15,7 @@ import sys
 import pytest
 
 os.environ.update({
+    "SEED_SAMPLE_EVENTS": "true",
     "MONGO_URL": "mongodb://localhost:27017",
     "DB_NAME": "alee_test",
     "JWT_SECRET": "test-secret-test-secret-test-secret-123",
