@@ -7,11 +7,14 @@ import { useRouter, useFocusEffect } from 'expo-router';
 import { api } from '../../src/api';
 import { useAuth } from '../../src/context/AuthContext';
 import { theme } from '../../src/theme';
+import { ADMIN_NAV } from '../../src/admin/nav';
+import { Kpi, KpiRow, money } from '../../src/admin/ui';
 
 export default function AdminHome() {
   const router = useRouter();
   const { user, logout } = useAuth();
   const [stats, setStats] = useState<any>({});
+  const fin = stats.finance || {};
   const [refreshing, setRefreshing] = useState(false);
 
   const load = async () => {
@@ -42,12 +45,20 @@ export default function AdminHome() {
       >
         <View style={styles.heroCard}>
           <LinearGradient colors={['rgba(212,175,55,0.2)', 'rgba(212,175,55,0.02)']} style={StyleSheet.absoluteFill} />
-          <Text style={styles.heroEyebrow}>TOTAL REVENUE</Text>
-          <Text style={styles.heroAmt}>₹{Math.round((stats.revenue_paise || 0) / 100).toLocaleString('en-IN')}</Text>
-          <Text style={styles.heroNote}>Across all paid applications</Text>
+          <Text style={styles.heroEyebrow}>NET BALANCE · ALL TIME</Text>
+          <Text style={styles.heroAmt}>{money(fin.net_paise)}</Text>
+          <Text style={styles.heroNote}>Income {money(fin.income_paise)} · Expenses {money(fin.expense_paise)} · Refunds {money(fin.refund_paise)}</Text>
         </View>
 
-        <View style={styles.grid}>
+        <View style={{ height: 14 }} />
+        <KpiRow>
+          <Kpi label="Income this month" value={money(fin.month_income_paise)} tone="good" icon="trending-up" />
+          <Kpi label="Expenses this month" value={money(fin.month_expense_paise)} tone="bad" icon="trending-down" />
+          <Kpi label="Fees pending" value={money(fin.pending_paise)} tone="gold" icon="time" hint={`${fin.pending_count || 0} applications unpaid`} />
+          <Kpi label="New today" value={`${stats.today?.applications || 0} apps · ${stats.today?.users || 0} users`} icon="flash" />
+        </KpiRow>
+
+        <View style={[styles.grid, { paddingTop: 0 }]}>
           <StatBox label="Users" value={stats.users} icon="people" />
           <StatBox label="Events" value={stats.events} icon="calendar" />
           <StatBox label="Applications" value={stats.applications} icon="document-text" />
@@ -67,16 +78,18 @@ export default function AdminHome() {
           ))}
         </View>
 
-        <Text style={styles.secTitle}>Quick Actions</Text>
-        <View style={styles.actions}>
-          <ActionCard icon="people" title="Users / Students" sub={`${stats.users || 0} registered`} onPress={() => router.push('/admin/users')} testID="admin-users-btn" />
-          <ActionCard icon="document-text" title="Applications" sub="Review · approve · reject" onPress={() => router.push('/admin/applications')} testID="admin-apps-btn" />
-          <ActionCard icon="calendar" title="Manage Events" sub="Create or edit events" onPress={() => router.push('/admin/events')} testID="admin-events-btn" />
-          <ActionCard icon="card" title="Payments" sub="Transactions & revenue" onPress={() => router.push('/admin/payments')} testID="admin-payments-btn" />
-          <ActionCard icon="person" title="Candidates" sub="Quick search & filter" onPress={() => router.push('/admin/candidates')} testID="admin-candidates-btn" />
-          <ActionCard icon="image" title="Content & Videos" sub="Founder, reality, achievements" onPress={() => router.push('/admin/content')} testID="admin-content-btn" />
-          <ActionCard icon="trash" title="Deletion Requests" sub="Account deletion (website)" onPress={() => router.push('/admin/deletion-requests')} testID="admin-deletion-btn" />
-        </View>
+        {ADMIN_NAV.map((g) => (
+          <View key={g.group}>
+            <Text style={styles.secTitle}>{g.group}</Text>
+            <View style={styles.actions}>
+              {g.items.map((it) => (
+                <ActionCard key={it.href} icon={it.icon} title={it.title}
+                  sub={it.href === '/admin/users' ? `${stats.users || 0} registered` : it.href === '/admin/deletion-requests' && stats.pending_deletions ? `${stats.pending_deletions} waiting` : it.sub}
+                  onPress={() => router.push(it.href as any)} testID={`admin-nav-${it.href.split('/').pop()}`} />
+              ))}
+            </View>
+          </View>
+        ))}
       </ScrollView>
     </View>
   );

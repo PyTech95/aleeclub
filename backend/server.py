@@ -148,6 +148,18 @@ async def require_admin(user: dict = Depends(get_current_user)) -> dict:
     return user
 
 
+async def audit(admin: dict, action: str, target: str = "", details: Optional[dict] = None) -> None:
+    """Append-only record of admin actions (Admin -> Audit Log). Never put secrets in details."""
+    try:
+        await db.audit_log.insert_one({
+            "id": str(uuid.uuid4()), "at": now_iso(),
+            "admin_id": admin.get("id"), "admin_name": admin.get("name") or admin.get("email", ""),
+            "action": action, "target": target, "details": details or {},
+        })
+    except Exception as e:  # auditing must never break the action itself
+        logger.warning(f"audit write failed: {e}")
+
+
 # ---------------- Rate limiting ----------------
 # Simple in-memory sliding-window limiter. Good enough for a single backend instance;
 # switch to Redis if you run several instances behind a load balancer.
@@ -195,8 +207,76 @@ def email_enabled() -> bool:
     return bool(SMTP_HOST and SMTP_FROM)
 
 
-def payments_live() -> bool:
-    return bool(RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET)
+# Razorpay keys can come from the server .env or be set by an admin in the panel
+# (Admin -> Payment Settings). Keys saved by an admin win. Secrets are kept encrypted in
+# the database and are never sent back to any client.
+_GW_CACHE: dict = {"at": 0.0, "data": None}
+GW_CACHE_SECONDS = 15
+
+
+def _fernet():
+    from cryptography.fernet import Fernet
+    raw = os.environ.get("SETTINGS_ENCRYPTION_KEY", "").strip() or JWT_SECRET
+    return Fernet(base64.urlsafe_b64encode(hashlib.sha256(("alee-settings:" + raw).encode()).digest()))
+
+
+def encrypt_secret(value: str) -> str:
+    return _fernet().encrypt(value.encode()).decode()
+
+
+def decrypt_secret(token: Optional[str]) -> str:
+    if not token:
+        return ""
+    try:
+        return _fernet().decrypt(token.encode()).decode()
+    except Exception:
+        logger.error("Could not decrypt a saved payment secret (encryption key changed?). Re-enter it in Admin.")
+        return ""
+
+
+DEFAULT_OFFLINE_METHODS = {
+    "upi_enabled": False, "upi_id": "", "upi_name": "",
+    "bank_enabled": False, "bank_account_name": "", "bank_account_number": "", "bank_ifsc": "", "bank_name": "",
+    "cash_enabled": False, "cash_instructions": "",
+    "offline_note": "After paying, send the payment screenshot on WhatsApp. We will confirm your registration.",
+}
+
+
+async def gateway(force: bool = False) -> dict:
+    """Effective payment configuration (admin-saved values first, then .env)."""
+    if not force and _GW_CACHE["data"] is not None and time.time() - _GW_CACHE["at"] < GW_CACHE_SECONDS:
+        return _GW_CACHE["data"]
+    doc = await db.payment_gateway.find_one({"_id": "razorpay"}) or {}
+    db_key = (doc.get("key_id") or "").strip()
+    db_secret = decrypt_secret(doc.get("key_secret_enc"))
+    if db_key and db_secret:
+        key_id, key_secret, source = db_key, db_secret, "admin"
+    else:
+        key_id, key_secret, source = RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, ("server_env" if RAZORPAY_KEY_ID else "none")
+    webhook = decrypt_secret(doc.get("webhook_secret_enc")) or RAZORPAY_WEBHOOK_SECRET
+    data = {
+        "key_id": key_id, "key_secret": key_secret, "webhook_secret": webhook, "source": source,
+        "online_enabled": doc.get("online_enabled", True),
+        "offline": {**DEFAULT_OFFLINE_METHODS, **(doc.get("offline") or {})},
+    }
+    _GW_CACHE.update(at=time.time(), data=data)
+    return data
+
+
+async def payments_live() -> bool:
+    g = await gateway()
+    return bool(g["online_enabled"] and g["key_id"] and g["key_secret"])
+
+
+def _public_offline(off: dict) -> dict:
+    out = {"note": off.get("offline_note", "")}
+    if off.get("upi_enabled") and off.get("upi_id"):
+        out["upi"] = {"id": off["upi_id"], "name": off.get("upi_name", "")}
+    if off.get("bank_enabled") and off.get("bank_account_number"):
+        out["bank"] = {k: off.get("bank_" + k, "") for k in ("account_name", "account_number", "ifsc", "name")}
+    if off.get("cash_enabled"):
+        out["cash"] = {"instructions": off.get("cash_instructions", "")}
+    return out
 
 
 async def send_sms_otp(phone: str, code: str) -> None:
@@ -407,14 +487,17 @@ def _issue_session(user: dict) -> dict:
 @api.get("/config")
 async def public_config():
     """Feature flags the app uses to show or hide login methods and payment UI."""
+    g = await gateway()
+    live = await payments_live()
     return {
         "phone_otp_enabled": phone_otp_enabled(),
         "password_reset_enabled": email_enabled(),
         "apple_sign_in_enabled": bool(APPLE_AUDIENCES),
         "google_sign_in_enabled": bool(os.environ.get("GOOGLE_WEB_CLIENT_ID", "").strip()),
         "ai_scoring_enabled": bool(ANTHROPIC_API_KEY),
-        "payments_mode": "live" if payments_live() else ("dev_mock" if PAYMENTS_DEV_MOCK else "disabled"),
-        "razorpay_key_id": RAZORPAY_KEY_ID if payments_live() else None,
+        "payments_mode": "live" if live else ("dev_mock" if PAYMENTS_DEV_MOCK else "disabled"),
+        "razorpay_key_id": g["key_id"] if live else None,
+        "offline_payment": _public_offline(g["offline"]),
     }
 
 
@@ -816,6 +899,7 @@ async def admin_complete_deletion(rid: str, admin: dict = Depends(require_admin)
     if target:
         await _delete_user_data(target["id"])
     await db.deletion_requests.update_one({"id": rid}, {"$set": {"status": "completed", "completed_at": now_iso()}})
+    await audit(admin, "deletion_request.complete", rid, {"email": req.get("email")})
     return {"completed": True, "user_found": bool(target)}
 
 
@@ -847,6 +931,7 @@ async def create_event(body: EventCreate, user: dict = Depends(require_admin)):
     doc = {"id": eid, **body.dict(), "created_at": now_iso()}
     await db.events.insert_one(doc)
     doc.pop("_id", None)
+    await audit(user, "event.create", eid, {"title": doc.get("title")})
     return doc
 
 
@@ -856,12 +941,15 @@ async def update_event(event_id: str, body: EventCreate, user: dict = Depends(re
     ev = await db.events.find_one({"id": event_id}, {"_id": 0})
     if not ev:
         raise HTTPException(404, "Event not found")
+    await audit(user, "event.update", event_id, {"title": ev.get("title")})
     return ev
 
 
 @api.delete("/events/{event_id}")
 async def delete_event(event_id: str, user: dict = Depends(require_admin)):
+    ev = await db.events.find_one({"id": event_id}, {"_id": 0, "title": 1})
     await db.events.delete_one({"id": event_id})
+    await audit(user, "event.delete", event_id, {"title": (ev or {}).get("title")})
     return {"ok": True}
 
 
@@ -1022,6 +1110,7 @@ async def update_application_status(app_id: str, body: ApplicationUpdateStatus, 
         "read": False,
         "created_at": now_iso(),
     })
+    await audit(user, "application.status", app_id, {"status": body.status, "name": appd.get("full_name")})
     updated = await db.applications.find_one({"id": app_id}, {"_id": 0})
     return updated
 
@@ -1073,10 +1162,11 @@ async def create_payment_order(body: PaymentOrderReq, user: dict = Depends(get_c
     if prefill["email"].endswith(".local"):
         prefill["email"] = ""
 
-    if payments_live():
+    g = await gateway()
+    if await payments_live():
         try:
             import razorpay
-            rz = razorpay.Client(auth=(RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET))
+            rz = razorpay.Client(auth=(g["key_id"], g["key_secret"]))
             order = await asyncio.to_thread(rz.order.create, {
                 "amount": amount,
                 "currency": "INR",
@@ -1097,7 +1187,7 @@ async def create_payment_order(body: PaymentOrderReq, user: dict = Depends(get_c
             "created_at": now_iso(),
         })
         return {"mode": "live", "amount": amount, "currency": "INR", "order_id": order["id"],
-                "key_id": RAZORPAY_KEY_ID, "event_title": appd.get("event_title", ""), "prefill": prefill}
+                "key_id": g["key_id"], "event_title": appd.get("event_title", ""), "prefill": prefill}
 
     if PAYMENTS_DEV_MOCK:
         mock_order_id = f"order_mock_{uuid.uuid4().hex[:16]}"
@@ -1129,15 +1219,16 @@ async def verify_payment(body: PaymentVerifyReq, user: dict = Depends(get_curren
 
     if pay.get("mock"):
         # Only possible when the server runs with PAYMENTS_DEV_MOCK=true (local testing).
-        if not PAYMENTS_DEV_MOCK or payments_live():
+        if not PAYMENTS_DEV_MOCK or await payments_live():
             raise HTTPException(400, "Payment signature verification failed")
         await _mark_paid(appd, pay["order_id"], "mock", "dev_mock")
         return {"ok": True, "verified": True}
 
-    if not payments_live():
+    g = await gateway()
+    if not g["key_secret"]:
         raise HTTPException(503, "Payments are not configured")
     msg = f"{body.razorpay_order_id}|{body.razorpay_payment_id or ''}"
-    expected = hmac.new(RAZORPAY_KEY_SECRET.encode(), msg.encode(), hashlib.sha256).hexdigest()
+    expected = hmac.new(g["key_secret"].encode(), msg.encode(), hashlib.sha256).hexdigest()
     if not body.razorpay_payment_id or not hmac.compare_digest(expected, body.razorpay_signature or ""):
         raise HTTPException(400, "Payment signature verification failed")
     await _mark_paid(appd, pay["order_id"], body.razorpay_payment_id, "checkout")
@@ -1149,11 +1240,12 @@ async def razorpay_webhook(request: Request):
     """Razorpay webhook (payment.captured / order.paid). Marks the application paid even if the
     app was closed before it could call /payments/verify. Configure the URL and secret in the
     Razorpay dashboard: https://<your-api-domain>/api/payments/webhook"""
-    if not RAZORPAY_WEBHOOK_SECRET:
+    webhook_secret = (await gateway())["webhook_secret"]
+    if not webhook_secret:
         raise HTTPException(503, "Webhook not configured")
     raw = await request.body()
     sig = request.headers.get("x-razorpay-signature", "")
-    expected = hmac.new(RAZORPAY_WEBHOOK_SECRET.encode(), raw, hashlib.sha256).hexdigest()
+    expected = hmac.new(webhook_secret.encode(), raw, hashlib.sha256).hexdigest()
     if not hmac.compare_digest(expected, sig):
         raise HTTPException(400, "Invalid signature")
     import json
@@ -1372,12 +1464,33 @@ async def admin_analytics(user: dict = Depends(require_admin)):
     revenue = 0
     async for d in db.payments.aggregate(paid_pipeline):
         revenue = d["total"]
+    month = now_iso()[:7]
+    manual = await db.ledger.find({"voided": {"$ne": True}}, {"_id": 0, "type": 1, "amount": 1, "date": 1}).to_list(50000)
+    online = await _online_rows(None, None, None, None, None)
+    fin_all = _summarise(manual + online)
+    fin_month = _summarise([r for r in manual + online if (r.get("date") or "").startswith(month)])
+    pending = await db.applications.find({"is_draft": False, "payment_status": "pending"},
+                                         {"_id": 0, "fee": 1}).to_list(50000)
+    today = now_iso()[:10]
     return {
         "users": total_users,
         "events": total_events,
         "applications": total_apps,
         "by_status": by_status,
         "revenue_paise": revenue,
+        "finance": {
+            "income_paise": fin_all["income_paise"], "expense_paise": fin_all["expense_paise"],
+            "refund_paise": fin_all["refund_paise"], "net_paise": fin_all["net_paise"],
+            "month_income_paise": fin_month["income_paise"], "month_expense_paise": fin_month["expense_paise"],
+            "month_net_paise": fin_month["net_paise"],
+            "pending_count": len(pending), "pending_paise": sum(int(p.get("fee", 0)) for p in pending),
+            "by_month": fin_all["by_month"][-6:],
+        },
+        "today": {
+            "applications": await db.applications.count_documents({"is_draft": False, "created_at": {"$gte": today}}),
+            "users": await db.users.count_documents({"created_at": {"$gte": today}}),
+        },
+        "pending_deletions": await db.deletion_requests.count_documents({"status": {"$ne": "completed"}}),
     }
 
 
@@ -1446,6 +1559,7 @@ async def admin_update_user(uid: str, body: AdminUserUpdate, admin: dict = Depen
     if uid == admin["id"] and upd.get("role") and upd["role"] != "admin":
         raise HTTPException(400, "Cannot change your own admin role")
     await db.users.update_one({"id": uid}, {"$set": upd})
+    await audit(admin, "user.update", uid, {"email": target.get("email"), **upd})
     updated = await db.users.find_one({"id": uid}, {"_id": 0, "password_hash": 0})
     return updated
 
@@ -1458,6 +1572,7 @@ async def admin_delete_user(uid: str, admin: dict = Depends(require_admin)):
     if not target:
         raise HTTPException(404, "User not found")
     await _delete_user_data(uid)
+    await audit(admin, "user.delete", uid, {"email": target.get("email")})
     return {"deleted": True}
 
 
@@ -1494,38 +1609,52 @@ async def admin_payments(admin: dict = Depends(require_admin), status_q: Optiona
 
 
 class BroadcastReq(BaseModel):
-    title: str
-    body: str
-    audience: Literal["all", "participants", "paid", "selected"] = "all"
+    title: str = Field(..., min_length=1, max_length=120)
+    body: str = Field(..., min_length=1, max_length=2000)
+    audience: Literal["all", "participants", "paid", "selected", "shortlisted", "event"] = "all"
+    event_id: Optional[str] = None
+
+
+async def _broadcast_user_ids(req: BroadcastReq) -> list:
+    if req.audience == "all":
+        return [u["id"] for u in await db.users.find({}, {"_id": 0, "id": 1}).to_list(100000)]
+    if req.audience == "participants":
+        return [u["id"] for u in await db.users.find({"role": "participant"}, {"_id": 0, "id": 1}).to_list(100000)]
+    if req.audience == "paid":
+        return await db.applications.distinct("user_id", {"payment_status": "paid"})
+    if req.audience in ("selected", "shortlisted"):
+        return await db.applications.distinct("user_id", {"status": req.audience})
+    if not req.event_id:
+        raise HTTPException(400, "Choose an event")
+    return await db.applications.distinct("user_id", {"event_id": req.event_id, "is_draft": False})
+
+
+@api.post("/admin/broadcast/preview")
+async def admin_broadcast_preview(req: BroadcastReq, admin: dict = Depends(require_admin)):
+    return {"recipients": len(set(await _broadcast_user_ids(req)))}
 
 
 @api.post("/admin/broadcast")
 async def admin_broadcast(req: BroadcastReq, admin: dict = Depends(require_admin)):
-    """Send a notification to a target audience. Stored in notifications collection."""
-    if req.audience == "all":
-        users = await db.users.find({}, {"_id": 0, "id": 1}).to_list(2000)
-    elif req.audience == "participants":
-        users = await db.users.find({"role": "participant"}, {"_id": 0, "id": 1}).to_list(2000)
-    elif req.audience == "paid":
-        paid_uids = await db.applications.distinct("user_id", {"payment_status": "paid"})
-        users = [{"id": u} for u in paid_uids]
-    else:  # selected
-        sel_uids = await db.applications.distinct("user_id", {"status": "selected"})
-        users = [{"id": u} for u in sel_uids]
-    if not users:
-        return {"sent": 0}
+    """Send an in-app notification to a target audience and keep a history entry."""
+    uids = sorted(set(await _broadcast_user_ids(req)))
     docs = [{
-        "id": str(uuid.uuid4()),
-        "user_id": u["id"],
-        "title": req.title,
-        "body": req.body,
-        "type": "announcement",
-        "read": False,
-        "created_at": now_iso(),
-    } for u in users]
+        "id": str(uuid.uuid4()), "user_id": uid, "title": req.title.strip(), "body": req.body.strip(),
+        "type": "announcement", "read": False, "created_at": now_iso(),
+    } for uid in uids]
     if docs:
         await db.notifications.insert_many(docs)
+    rec = {"id": str(uuid.uuid4()), "title": req.title.strip(), "body": req.body.strip(), "audience": req.audience,
+           "event_id": req.event_id, "sent": len(docs), "sent_by": admin.get("name") or admin.get("email"),
+           "created_at": now_iso()}
+    await db.broadcasts.insert_one(dict(rec))
+    await audit(admin, "broadcast.send", rec["id"], {"audience": req.audience, "sent": len(docs), "title": rec["title"]})
     return {"sent": len(docs)}
+
+
+@api.get("/admin/broadcasts")
+async def admin_broadcasts(admin: dict = Depends(require_admin)):
+    return await db.broadcasts.find({}, {"_id": 0}).sort("created_at", -1).to_list(200)
 
 
 # Judge: read-only candidates list + score endpoint
@@ -1561,6 +1690,457 @@ async def judge_score(body: JudgeScoreReq, user: dict = Depends(get_current_user
     return {"ok": True}
 
 
+# ---------------- Admin: Payment gateway settings ----------------
+def _mask(v: str) -> str:
+    return ("•" * 8 + v[-4:]) if v and len(v) > 4 else ("•" * 8 if v else "")
+
+
+class GatewayUpdate(BaseModel):
+    online_enabled: Optional[bool] = None
+    key_id: Optional[str] = Field(None, max_length=100)
+    key_secret: Optional[str] = Field(None, max_length=200)       # write-only
+    webhook_secret: Optional[str] = Field(None, max_length=200)   # write-only
+    clear_keys: Optional[bool] = None   # remove admin keys and fall back to the server .env
+    offline: Optional[dict] = None
+
+
+async def _gateway_view() -> dict:
+    g = await gateway(force=True)
+    doc = await db.payment_gateway.find_one({"_id": "razorpay"}) or {}
+    key_id = g["key_id"]
+    return {
+        "online_enabled": g["online_enabled"],
+        "live": await payments_live(),
+        "source": g["source"],
+        "key_id": key_id,
+        "mode": "test" if key_id.startswith("rzp_test_") else ("live" if key_id.startswith("rzp_live_") else ""),
+        "key_secret_set": bool(g["key_secret"]),
+        "key_secret_hint": _mask(g["key_secret"])[-6:] if g["key_secret"] else "",
+        "webhook_secret_set": bool(g["webhook_secret"]),
+        "webhook_url_path": "/api/payments/webhook",
+        "dev_mock": PAYMENTS_DEV_MOCK,
+        "offline": g["offline"],
+        "updated_at": doc.get("updated_at"),
+        "updated_by": doc.get("updated_by"),
+    }
+
+
+@api.get("/admin/payment-gateway")
+async def admin_get_gateway(admin: dict = Depends(require_admin)):
+    return await _gateway_view()
+
+
+@api.put("/admin/payment-gateway")
+async def admin_update_gateway(body: GatewayUpdate, admin: dict = Depends(require_admin)):
+    upd: dict = {}
+    changed: list = []
+    if body.online_enabled is not None:
+        upd["online_enabled"] = body.online_enabled; changed.append("online_enabled")
+    if body.clear_keys:
+        upd.update(key_id="", key_secret_enc="", webhook_secret_enc=""); changed.append("cleared_keys")
+    if body.key_id is not None and body.key_id.strip():
+        kid = body.key_id.strip()
+        if not re.fullmatch(r"rzp_(test|live)_[A-Za-z0-9]{6,40}", kid):
+            raise HTTPException(400, "Key ID should look like rzp_live_XXXX or rzp_test_XXXX")
+        upd["key_id"] = kid; changed.append("key_id")
+    if body.key_secret is not None and body.key_secret.strip():
+        upd["key_secret_enc"] = encrypt_secret(body.key_secret.strip()); changed.append("key_secret")
+    if body.webhook_secret is not None and body.webhook_secret.strip():
+        upd["webhook_secret_enc"] = encrypt_secret(body.webhook_secret.strip()); changed.append("webhook_secret")
+    if body.offline is not None:
+        off = {}
+        for k, default in DEFAULT_OFFLINE_METHODS.items():
+            v = body.offline.get(k, default)
+            off[k] = bool(v) if isinstance(default, bool) else str(v or "").strip()[:500]
+        if off["upi_id"] and not re.fullmatch(r"[\w.\-]{2,}@[A-Za-z]{2,}", off["upi_id"]):
+            raise HTTPException(400, "UPI ID looks wrong (example: aleeclub@okhdfcbank)")
+        if off["bank_ifsc"] and not re.fullmatch(r"[A-Z]{4}0[A-Z0-9]{6}", off["bank_ifsc"].upper()):
+            raise HTTPException(400, "IFSC code looks wrong (example: HDFC0001234)")
+        off["bank_ifsc"] = off["bank_ifsc"].upper()
+        upd["offline"] = off; changed.append("offline_methods")
+    # A new key id without a matching secret would silently break checkout.
+    doc = await db.payment_gateway.find_one({"_id": "razorpay"}) or {}
+    final_key = upd.get("key_id", doc.get("key_id", "") if not body.clear_keys else "")
+    final_secret = upd.get("key_secret_enc", doc.get("key_secret_enc", "") if not body.clear_keys else "")
+    if bool(final_key) != bool(final_secret):
+        raise HTTPException(400, "Enter both the Key ID and the Key Secret")
+    if not upd:
+        raise HTTPException(400, "Nothing to update")
+    upd.update(updated_at=now_iso(), updated_by=admin.get("name") or admin.get("email"))
+    await db.payment_gateway.update_one({"_id": "razorpay"}, {"$set": upd}, upsert=True)
+    await audit(admin, "payment_gateway.update", "razorpay", {"changed": changed})
+    return await _gateway_view()
+
+
+@api.post("/admin/payment-gateway/test")
+async def admin_test_gateway(admin: dict = Depends(require_admin)):
+    g = await gateway(force=True)
+    if not (g["key_id"] and g["key_secret"]):
+        raise HTTPException(400, "Razorpay keys are not set")
+    try:
+        import razorpay
+        rz = razorpay.Client(auth=(g["key_id"], g["key_secret"]))
+        await asyncio.to_thread(rz.order.all, {"count": 1})
+    except Exception as e:
+        msg = str(e)
+        if "Authentication" in msg or "401" in msg:
+            raise HTTPException(400, "Razorpay rejected these keys. Check the Key ID and Secret.")
+        raise HTTPException(502, "Could not reach Razorpay. Try again in a minute.")
+    await audit(admin, "payment_gateway.test", "razorpay", {"ok": True})
+    return {"ok": True, "mode": "test" if g["key_id"].startswith("rzp_test_") else "live"}
+
+
+# ---------------- Admin: Ledger (manual accounts book) ----------------
+LEDGER_TYPES = ("income", "expense", "refund")
+LEDGER_METHODS = ("cash", "upi", "bank", "cheque", "card", "razorpay", "other")
+DEFAULT_LEDGER_CATEGORIES = {
+    "income": ["Registration fee", "Sponsorship", "Ticket sales", "Merchandise", "Other income"],
+    "expense": ["Venue", "Travel", "Marketing", "Salaries", "Photography", "Prizes", "Printing", "Food", "Other expense"],
+    "refund": ["Fee refund", "Other refund"],
+}
+
+
+class LedgerEntryReq(BaseModel):
+    type: Literal["income", "expense", "refund"]
+    amount: float = Field(..., gt=0, le=10_000_000)          # rupees
+    date: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
+    category: str = Field("", max_length=60)
+    method: Literal["cash", "upi", "bank", "cheque", "card", "razorpay", "other"] = "cash"
+    party: str = Field("", max_length=120)                    # paid by / paid to
+    reference: str = Field("", max_length=120)                # receipt no / UTR / cheque no
+    notes: str = Field("", max_length=1000)
+    event_id: Optional[str] = None
+    application_id: Optional[str] = None
+
+
+class LedgerVoidReq(BaseModel):
+    reason: str = Field(..., min_length=3, max_length=300)
+
+
+def _to_paise(rupees: float) -> int:
+    return int(round(rupees * 100))
+
+
+async def _ledger_doc(body: LedgerEntryReq, admin: dict) -> dict:
+    ev_title = ""
+    if body.event_id:
+        ev = await db.events.find_one({"id": body.event_id}, {"_id": 0, "title": 1})
+        if not ev:
+            raise HTTPException(400, "Event not found")
+        ev_title = ev.get("title", "")
+    return {
+        "type": body.type, "amount": _to_paise(body.amount), "date": body.date,
+        "category": body.category.strip() or DEFAULT_LEDGER_CATEGORIES[body.type][0],
+        "method": body.method, "party": body.party.strip(), "reference": body.reference.strip(),
+        "notes": body.notes.strip(), "event_id": body.event_id or None, "event_title": ev_title,
+        "application_id": body.application_id or None,
+    }
+
+
+async def _next_voucher(kind: str) -> str:
+    prefix = {"income": "RCT", "expense": "EXP", "refund": "RFD"}[kind]
+    res = await db.counters.find_one_and_update(
+        {"_id": f"ledger_{kind}"}, {"$inc": {"seq": 1}}, upsert=True, return_document=True)
+    seq = (res or {}).get("seq", 1)
+    return f"{prefix}-{seq:05d}"
+
+
+async def _ledger_insert(doc: dict, admin: dict, source: str = "manual") -> dict:
+    full = {
+        "id": str(uuid.uuid4()), "voucher_no": await _next_voucher(doc["type"]), **doc,
+        "source": source, "voided": False,
+        "created_by": admin.get("name") or admin.get("email"), "created_by_id": admin.get("id"),
+        "created_at": now_iso(), "updated_at": now_iso(),
+    }
+    await db.ledger.insert_one(dict(full))
+    full.pop("_id", None)
+    return full
+
+
+def _ledger_query(frm, to, type_, method, category, event_id, q, include_voided) -> dict:
+    query: dict = {}
+    if not include_voided:
+        query["voided"] = {"$ne": True}
+    if frm or to:
+        query["date"] = {**({"$gte": frm} if frm else {}), **({"$lte": to} if to else {})}
+    if type_:
+        query["type"] = type_
+    if method:
+        query["method"] = method
+    if category:
+        query["category"] = category
+    if event_id:
+        query["event_id"] = event_id
+    if q:
+        rx = {"$regex": re.escape(q.strip()), "$options": "i"}
+        query["$or"] = [{"party": rx}, {"reference": rx}, {"notes": rx}, {"voucher_no": rx}, {"category": rx}]
+    return query
+
+
+async def _online_rows(frm, to, method, event_id, q) -> list:
+    """Paid Razorpay payments shown in the ledger as read-only income rows."""
+    if method and method != "razorpay":
+        return []
+    pq: dict = {"status": {"$in": ["paid", "refunded"]}, "verified_by": {"$ne": "offline"}}
+    if not PAYMENTS_DEV_MOCK:
+        pq["mock"] = {"$ne": True}
+    pays = await db.payments.find(pq, {"_id": 0}).to_list(20000)
+    app_ids = list({p.get("application_id") for p in pays})
+    apps = {a["id"]: a async for a in db.applications.find(
+        {"id": {"$in": app_ids}}, {"_id": 0, "id": 1, "full_name": 1, "event_title": 1, "event_id": 1})}
+    rows = []
+    for p in pays:
+        d = (p.get("paid_at") or p.get("created_at") or "")[:10]
+        if (frm and d < frm) or (to and d > to):
+            continue
+        a = apps.get(p.get("application_id"), {})
+        if event_id and a.get("event_id") != event_id:
+            continue
+        row = {
+            "id": "rzp_" + (p.get("payment_id") or p.get("order_id") or p.get("id", "")),
+            "voucher_no": "ONLINE", "type": "income", "amount": int(p.get("amount", 0)), "date": d,
+            "category": "Registration fee", "method": "razorpay", "party": a.get("full_name", ""),
+            "reference": p.get("payment_id") or p.get("order_id", ""), "notes": "Paid online in the app",
+            "event_id": a.get("event_id"), "event_title": a.get("event_title", ""),
+            "application_id": p.get("application_id"), "source": "online", "voided": False,
+            "created_by": "Razorpay", "created_at": p.get("paid_at") or p.get("created_at"),
+        }
+        if q and q.lower() not in " ".join(str(row[k]) for k in ("party", "reference", "event_title")).lower():
+            continue
+        rows.append(row)
+    return rows
+
+
+def _summarise(rows: list) -> dict:
+    tot = {"income": 0, "expense": 0, "refund": 0}
+    by_method: dict = {}
+    by_category: dict = {}
+    by_month: dict = {}
+    for r in rows:
+        if r.get("voided"):
+            continue
+        t, amt = r["type"], int(r.get("amount", 0))
+        tot[t] += amt
+        sign = 1 if t == "income" else -1
+        by_method[r.get("method", "other")] = by_method.get(r.get("method", "other"), 0) + sign * amt
+        key = f"{t}:{r.get('category', '')}"
+        by_category[key] = by_category.get(key, 0) + amt
+        m = (r.get("date") or "")[:7]
+        bm = by_month.setdefault(m, {"month": m, "income": 0, "expense": 0, "refund": 0})
+        bm[t] += amt
+    return {
+        "income_paise": tot["income"], "expense_paise": tot["expense"], "refund_paise": tot["refund"],
+        "net_paise": tot["income"] - tot["expense"] - tot["refund"],
+        "by_method": by_method,
+        "by_category": [{"type": k.split(":", 1)[0], "category": k.split(":", 1)[1], "amount_paise": v}
+                        for k, v in sorted(by_category.items(), key=lambda kv: -kv[1])],
+        "by_month": sorted(by_month.values(), key=lambda x: x["month"]),
+    }
+
+
+@api.get("/admin/ledger")
+async def admin_ledger(
+    admin: dict = Depends(require_admin),
+    frm: Optional[str] = None, to: Optional[str] = None, type: Optional[str] = None,
+    method: Optional[str] = None, category: Optional[str] = None, event_id: Optional[str] = None,
+    q: Optional[str] = None, include_online: bool = True, include_voided: bool = False,
+):
+    manual = await db.ledger.find(
+        _ledger_query(frm, to, type, method, category, event_id, q, include_voided), {"_id": 0}
+    ).to_list(20000)
+    online = []
+    if include_online and type in (None, "", "income") and category in (None, "", "Registration fee"):
+        online = await _online_rows(frm, to, method, event_id, q)
+    rows = sorted(manual + online, key=lambda r: (r.get("date") or "", r.get("created_at") or ""), reverse=True)
+    return {"items": rows, "summary": _summarise(rows)}
+
+
+@api.get("/admin/ledger/meta")
+async def admin_ledger_meta(admin: dict = Depends(require_admin)):
+    s = await db.settings.find_one({"_id": "site"}) or {}
+    cats = s.get("ledger_categories") or DEFAULT_LEDGER_CATEGORIES
+    events = await db.events.find({}, {"_id": 0, "id": 1, "title": 1, "city": 1}).sort("date", -1).to_list(500)
+    return {"types": LEDGER_TYPES, "methods": LEDGER_METHODS, "categories": cats, "events": events}
+
+
+@api.post("/admin/ledger")
+async def admin_ledger_create(body: LedgerEntryReq, admin: dict = Depends(require_admin)):
+    entry = await _ledger_insert(await _ledger_doc(body, admin), admin)
+    await audit(admin, "ledger.create", entry["id"], {"voucher": entry["voucher_no"], "type": entry["type"],
+                                                       "amount": entry["amount"], "category": entry["category"]})
+    return entry
+
+
+@api.put("/admin/ledger/{eid}")
+async def admin_ledger_update(eid: str, body: LedgerEntryReq, admin: dict = Depends(require_admin)):
+    cur = await db.ledger.find_one({"id": eid}, {"_id": 0})
+    if not cur:
+        raise HTTPException(404, "Entry not found")
+    if cur.get("voided"):
+        raise HTTPException(400, "A voided entry cannot be edited")
+    doc = await _ledger_doc(body, admin)
+    if doc["type"] != cur["type"]:
+        raise HTTPException(400, "Type cannot be changed. Void this entry and add a new one.")
+    doc["application_id"] = cur.get("application_id")  # links made by the system stay
+    history = {"at": now_iso(), "by": admin.get("name") or admin.get("email"),
+               "before": {k: cur.get(k) for k in doc}}
+    await db.ledger.update_one({"id": eid}, {"$set": {**doc, "updated_at": now_iso()}, "$push": {"history": history}})
+    await audit(admin, "ledger.update", eid, {"voucher": cur.get("voucher_no"),
+                                              "amount_before": cur.get("amount"), "amount_after": doc["amount"]})
+    return await db.ledger.find_one({"id": eid}, {"_id": 0})
+
+
+@api.post("/admin/ledger/{eid}/void")
+async def admin_ledger_void(eid: str, body: LedgerVoidReq, admin: dict = Depends(require_admin)):
+    """Entries are never deleted (keeps the books auditable); voiding removes them from totals."""
+    cur = await db.ledger.find_one({"id": eid}, {"_id": 0})
+    if not cur:
+        raise HTTPException(404, "Entry not found")
+    if cur.get("voided"):
+        return cur
+    await db.ledger.update_one({"id": eid}, {"$set": {
+        "voided": True, "void_reason": body.reason.strip(), "voided_at": now_iso(),
+        "voided_by": admin.get("name") or admin.get("email")}})
+    await audit(admin, "ledger.void", eid, {"voucher": cur.get("voucher_no"), "reason": body.reason.strip()})
+    return await db.ledger.find_one({"id": eid}, {"_id": 0})
+
+
+# ---------------- Admin: offline fee collection & refunds ----------------
+class OfflinePaymentReq(BaseModel):
+    method: Literal["cash", "upi", "bank", "cheque", "card", "other"] = "cash"
+    amount: Optional[float] = Field(None, gt=0, le=10_000_000)   # rupees; default = application fee
+    date: Optional[str] = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    reference: str = Field("", max_length=120)
+    notes: str = Field("", max_length=1000)
+
+
+class RefundReq(BaseModel):
+    amount: Optional[float] = Field(None, gt=0, le=10_000_000)
+    method: Literal["cash", "upi", "bank", "cheque", "card", "razorpay", "other"] = "bank"
+    reference: str = Field("", max_length=120)
+    reason: str = Field(..., min_length=3, max_length=500)
+    date: Optional[str] = Field(None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+
+
+@api.get("/admin/fees/pending")
+async def admin_pending_fees(admin: dict = Depends(require_admin), q: Optional[str] = None):
+    """Submitted applications whose fee is not paid yet (for recording cash/UPI payments)."""
+    query: dict = {"is_draft": False, "payment_status": "pending"}
+    if q:
+        rx = {"$regex": re.escape(q.strip()), "$options": "i"}
+        query["$or"] = [{"full_name": rx}, {"phone": rx}, {"email": rx}, {"event_title": rx}, {"city": rx}]
+    items = await db.applications.find(query, {"_id": 0, "id": 1, "full_name": 1, "phone": 1, "email": 1,
+                                               "event_title": 1, "event_id": 1, "fee": 1, "city": 1,
+                                               "created_at": 1}).sort("created_at", -1).to_list(500)
+    return {"items": items, "total_paise": sum(int(i.get("fee", 0)) for i in items)}
+
+
+@api.post("/admin/applications/{app_id}/mark-paid")
+async def admin_mark_paid_offline(app_id: str, body: OfflinePaymentReq, admin: dict = Depends(require_admin)):
+    appd = await db.applications.find_one({"id": app_id}, {"_id": 0, "photos": 0, "videos": 0, "id_document": 0})
+    if not appd or appd.get("is_draft"):
+        raise HTTPException(404, "Application not found")
+    if appd.get("payment_status") == "paid":
+        raise HTTPException(400, "This application is already paid")
+    amount = _to_paise(body.amount) if body.amount else int(appd.get("fee", 0))
+    if amount <= 0:
+        raise HTTPException(400, "Enter the amount received")
+    ref = body.reference.strip() or f"{body.method}-{secrets.token_hex(4)}"
+    order_id = f"offline_{uuid.uuid4().hex[:16]}"
+    await db.payments.insert_one({
+        "id": str(uuid.uuid4()), "application_id": app_id, "user_id": appd["user_id"], "order_id": order_id,
+        "amount": amount, "status": "created", "method": body.method, "created_at": now_iso(),
+        "recorded_by": admin.get("name") or admin.get("email"),
+    })
+    await _mark_paid({**appd, "fee": amount}, order_id, ref, "offline")
+    entry = await _ledger_insert({
+        "type": "income", "amount": amount, "date": body.date or now_iso()[:10], "category": "Registration fee",
+        "method": body.method, "party": appd.get("full_name", ""), "reference": ref,
+        "notes": body.notes.strip() or "Fee received offline", "event_id": appd.get("event_id"),
+        "event_title": appd.get("event_title", ""), "application_id": app_id,
+    }, admin, source="offline_fee")
+    await audit(admin, "application.mark_paid", app_id, {"amount": amount, "method": body.method,
+                                                         "voucher": entry["voucher_no"]})
+    return {"ok": True, "voucher_no": entry["voucher_no"]}
+
+
+@api.post("/admin/applications/{app_id}/refund")
+async def admin_refund(app_id: str, body: RefundReq, admin: dict = Depends(require_admin)):
+    """Records a refund in the books. Online refunds are sent from the Razorpay dashboard."""
+    appd = await db.applications.find_one({"id": app_id}, {"_id": 0, "photos": 0, "videos": 0, "id_document": 0})
+    if not appd:
+        raise HTTPException(404, "Application not found")
+    if appd.get("payment_status") != "paid":
+        raise HTTPException(400, "Only a paid application can be refunded")
+    paid = int(appd.get("fee", 0))
+    pay = await db.payments.find_one({"application_id": app_id, "status": "paid"}, {"_id": 0})
+    if pay:
+        paid = int(pay.get("amount", paid))
+    amount = _to_paise(body.amount) if body.amount else paid
+    if amount > paid:
+        raise HTTPException(400, "Refund cannot be more than the amount paid")
+    entry = await _ledger_insert({
+        "type": "refund", "amount": amount, "date": body.date or now_iso()[:10], "category": "Fee refund",
+        "method": body.method, "party": appd.get("full_name", ""), "reference": body.reference.strip(),
+        "notes": body.reason.strip(), "event_id": appd.get("event_id"), "event_title": appd.get("event_title", ""),
+        "application_id": app_id,
+    }, admin, source="refund")
+    full = amount >= paid
+    await db.applications.update_one({"id": app_id}, {
+        "$set": {"payment_status": "refunded" if full else "paid", "refunded_paise": amount, "updated_at": now_iso()},
+        "$push": {"timeline": {"step": "refunded", "at": now_iso(), "note": f"Refund of ₹{amount/100:.0f} processed"}}})
+    if pay and full:
+        await db.payments.update_one({"id": pay["id"]}, {"$set": {"status": "refunded", "refunded_at": now_iso()}})
+    await db.notifications.insert_one({
+        "id": str(uuid.uuid4()), "user_id": appd["user_id"], "title": "Refund processed",
+        "body": f"A refund of ₹{amount/100:.0f} for {appd.get('event_title')} has been processed.",
+        "type": "payment", "read": False, "created_at": now_iso(),
+    })
+    await audit(admin, "application.refund", app_id, {"amount": amount, "method": body.method,
+                                                      "voucher": entry["voucher_no"]})
+    return {"ok": True, "voucher_no": entry["voucher_no"], "full_refund": full}
+
+
+# ---------------- Admin: judging overview ----------------
+@api.get("/admin/judging")
+async def admin_judging(admin: dict = Depends(require_admin), event_id: Optional[str] = None):
+    query: dict = {"is_draft": False, "status": {"$in": ["under_review", "shortlisted", "selected"]}}
+    if event_id:
+        query["event_id"] = event_id
+    items = await db.applications.find(query, {"_id": 0, "id": 1, "full_name": 1, "city": 1, "event_title": 1,
+                                               "event_id": 1, "status": 1, "judge_scores": 1, "photos": {"$slice": 1}}
+                                       ).to_list(1000)
+    judges = await db.users.find({"role": "judge"}, {"_id": 0, "id": 1, "name": 1, "email": 1}).to_list(200)
+    for it in items:
+        # latest score per judge counts
+        latest: dict = {}
+        for sc in it.get("judge_scores") or []:
+            latest[sc.get("judge_id")] = sc
+        scores = list(latest.values())
+        it["judge_scores"] = sorted(scores, key=lambda x: x.get("at", ""), reverse=True)
+        it["score_count"] = len(scores)
+        it["avg_score"] = round(sum(x.get("score", 0) for x in scores) / len(scores), 1) if scores else None
+        it["photo"] = (it.pop("photos", None) or [None])[0]
+    items.sort(key=lambda x: (x["avg_score"] is None, -(x["avg_score"] or 0)))
+    return {"items": items, "judges": judges}
+
+
+# ---------------- Admin: audit log ----------------
+@api.get("/admin/audit-log")
+async def admin_audit_log(admin: dict = Depends(require_admin), action: Optional[str] = None,
+                          q: Optional[str] = None, skip: int = 0, limit: int = 100):
+    query: dict = {}
+    if action:
+        query["action"] = {"$regex": "^" + re.escape(action)}
+    if q:
+        rx = {"$regex": re.escape(q.strip()), "$options": "i"}
+        query["$or"] = [{"admin_name": rx}, {"target": rx}, {"action": rx}]
+    limit = max(1, min(limit, 500))
+    total = await db.audit_log.count_documents(query)
+    items = await db.audit_log.find(query, {"_id": 0}).sort("at", -1).skip(max(0, skip)).limit(limit).to_list(limit)
+    return {"items": items, "total": total}
+
+
 # ---------------- Site Settings (Sambita / Reality Show / Star Achievements) ----------------
 DEFAULT_SETTINGS = {
     "sambita_video_url": "https://www.youtube.com/watch?v=NLKmt8J_QZg",
@@ -1570,6 +2150,11 @@ DEFAULT_SETTINGS = {
     # Shown in the app and on the web (privacy policy, terms, profile). Admin can change it.
     "support_email": "alee_club97@yahoo.co.in",
     "whatsapp_message": "Hi, I want to know more about Alee Club Miss & Mr Teen India.",
+    "contact_phone": "+91-9811126746",
+    "office_address": "Delhi NCR, India",
+    "instagram_url": "",
+    "youtube_url": "",
+    "facebook_url": "",
     "star_achievements": [
         {"img": "https://www.aleeclub.net/assets/upload-a/alee-events/walloffame/2661121768210797.jpeg", "name": "Mishty & Raghav", "year": "Miss & Mr Teen India 2025", "video_url": ""},
         {"img": "https://www.aleeclub.net/assets/upload-a/alee-events/walloffame/6259601768210547.png", "name": "Fiona Wilfy Vas", "year": "Miss Teen India 2024", "video_url": ""},
@@ -1589,6 +2174,11 @@ class SettingsUpdate(BaseModel):
     whatsapp_number: Optional[str] = None
     whatsapp_message: Optional[str] = None
     support_email: Optional[EmailStr] = None
+    contact_phone: Optional[str] = Field(None, max_length=30)
+    office_address: Optional[str] = Field(None, max_length=300)
+    instagram_url: Optional[str] = Field(None, max_length=300)
+    youtube_url: Optional[str] = Field(None, max_length=300)
+    facebook_url: Optional[str] = Field(None, max_length=300)
 
 
 @api.get("/settings")
@@ -1603,8 +2193,19 @@ async def update_settings(body: SettingsUpdate, user: dict = Depends(require_adm
     upd = {k: v for k, v in body.dict().items() if v is not None}
     if upd.get("support_email"):
         upd["support_email"] = str(upd["support_email"]).strip().lower()
+    if "whatsapp_number" in upd:
+        digits = re.sub(r"\D", "", upd["whatsapp_number"])
+        if len(digits) == 10:
+            digits = "91" + digits
+        if not 11 <= len(digits) <= 15:
+            raise HTTPException(400, "WhatsApp number should include the country code, e.g. 919811126746")
+        upd["whatsapp_number"] = digits
+    for k in ("instagram_url", "youtube_url", "facebook_url"):
+        if upd.get(k) and not upd[k].startswith("https://"):
+            raise HTTPException(400, f"{k.replace('_', ' ')} must start with https://")
     if upd:
         await db.settings.update_one({"_id": "site"}, {"$set": upd}, upsert=True)
+        await audit(user, "settings.update", "site", {"fields": sorted(upd.keys())})
     s = await db.settings.find_one({"_id": "site"}) or {}
     return {**DEFAULT_SETTINGS, **{k: v for k, v in s.items() if k != "_id"}}
 
@@ -1677,6 +2278,9 @@ async def startup():
         await db.users.create_index("apple_sub", unique=True, sparse=True)
         await db.otp_codes.create_index("phone", unique=True)
         await db.payments.create_index("order_id")
+        await db.ledger.create_index("id", unique=True)
+        await db.ledger.create_index([("date", -1)])
+        await db.audit_log.create_index([("at", -1)])
     except Exception as e:
         logger.warning(f"index error: {e}")
 

@@ -8,6 +8,7 @@ import { api } from '../../src/api';
 import { theme } from '../../src/theme';
 import GoldButton from '../../src/components/GoldButton';
 import { openRazorpayCheckout } from '../../src/utils/razorpay';
+import OfflinePayOptions from '../../src/components/OfflinePayOptions';
 
 export default function Payment() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -119,6 +120,8 @@ export default function Payment() {
         ) : (
           <GoldButton title={`Pay ₹${Math.round(appd.fee / 100)}`} onPress={pay} loading={loading} testID="proceed-pay" />
         )}
+
+        {appd.payment_status !== 'paid' ? <OfflinePayOptions reference={`${appd.full_name}, ${appd.event_title}`} /> : null}
 
         <Text style={styles.legal}>Payments are processed securely by Razorpay. Alee Club never sees or stores your card, UPI or bank details. Registration fees are subject to our refund policy.</Text>
       </ScrollView>
