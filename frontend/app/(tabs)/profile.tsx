@@ -1,5 +1,5 @@
 import React, { useState, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, Image, TouchableOpacity, Alert, TextInput } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Image, TouchableOpacity, Alert, TextInput, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -9,6 +9,7 @@ import { api } from '../../src/api';
 import { useAuth } from '../../src/context/AuthContext';
 import { theme } from '../../src/theme';
 import GoldButton from '../../src/components/GoldButton';
+import { useAppConfig } from '../../src/hooks/useAppConfig';
 
 export default function Profile() {
   const { user, logout, refresh } = useAuth();
@@ -18,6 +19,8 @@ export default function Profile() {
   const [saving, setSaving] = useState(false);
   const [aiScore, setAiScore] = useState<any>(null);
   const [scoring, setScoring] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const cfg = useAppConfig();
 
   useFocusEffect(useCallback(() => {
     // Refresh only once when the screen is focused. Do NOT include `user` in
@@ -110,6 +113,31 @@ export default function Profile() {
     } finally { setScoring(false); }
   };
 
+  const doDeleteAccount = async () => {
+    setDeleting(true);
+    try {
+      await api.delete('/users/me');
+      await logout();
+      router.replace('/');
+    } catch (e: any) {
+      const msg = e?.response?.data?.detail || 'Could not delete your account. Please try again.';
+      if (Platform.OS === 'web') window.alert(msg); else Alert.alert('Delete account', msg);
+    } finally { setDeleting(false); }
+  };
+
+  const confirmDeleteAccount = () => {
+    const msg = 'This permanently deletes your Alee Club account, profile, photos and unpaid applications. '
+      + 'Records of paid registrations are kept without your photos or contact details, as required for accounting. This cannot be undone.';
+    if (Platform.OS === 'web') {
+      if (window.confirm(`Delete your account?\n\n${msg}`)) doDeleteAccount();
+      return;
+    }
+    Alert.alert('Delete your account?', msg, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: doDeleteAccount },
+    ]);
+  };
+
   if (!user) return null;
 
   return (
@@ -165,7 +193,8 @@ export default function Profile() {
               <Text style={styles.editTxt}>Edit Profile</Text>
             </TouchableOpacity>
 
-            {/* AI score card */}
+            {/* AI score card (only when AI scoring is configured on the server) */}
+            {cfg.ai_scoring_enabled && (
             <View style={styles.aiCard}>
               <View style={styles.aiHead}>
                 <Ionicons name="sparkles" size={18} color={theme.gold} />
@@ -184,7 +213,9 @@ export default function Profile() {
                 <Text style={styles.aiSub}>Get an AI-powered talent score with suggestions.</Text>
               )}
               <GoldButton title={aiScore ? "Re-score my profile" : "Score my profile"} onPress={runAIScore} loading={scoring} small style={{ marginTop: 12 }} testID="ai-score-btn" />
+              <Text style={styles.aiNote}>Your bio, achievements, age, city and height are sent to our AI provider (Anthropic) to generate this score. Name, contact details and photos are not sent.</Text>
             </View>
+            )}
 
             {/* About */}
             <Section title="About">
@@ -240,6 +271,13 @@ export default function Profile() {
                 <Text style={styles.legalTxt}>Terms & Conditions</Text>
               </TouchableOpacity>
             </View>
+
+            {user.role !== 'admin' && (
+              <TouchableOpacity onPress={confirmDeleteAccount} disabled={deleting} style={styles.deleteBtn} testID="delete-account-btn">
+                <Ionicons name="trash-outline" size={14} color={theme.danger} />
+                <Text style={styles.deleteTxt}>{deleting ? 'Deleting…' : 'Delete my account'}</Text>
+              </TouchableOpacity>
+            )}
           </View>
         ) : (
           <View style={styles.body}>
@@ -337,6 +375,9 @@ const styles = StyleSheet.create({
   portDelete: { position: 'absolute', top: 4, right: 4, width: 22, height: 22, borderRadius: 11, backgroundColor: 'rgba(0,0,0,0.7)', alignItems: 'center', justifyContent: 'center' },
   label: { color: theme.textSecondary, fontSize: 11, fontWeight: '600', letterSpacing: 1.5, marginBottom: 6 },
   input: { backgroundColor: 'rgba(255,255,255,0.04)', borderWidth: 1, borderColor: theme.border, borderRadius: 12, padding: 12, color: theme.white, fontSize: 14 },
+  aiNote: { color: theme.textMuted, fontSize: 10, marginTop: 10, lineHeight: 14 },
+  deleteBtn: { flexDirection: 'row', alignSelf: 'center', alignItems: 'center', gap: 6, marginTop: 18, paddingVertical: 10, paddingHorizontal: 16 },
+  deleteTxt: { color: theme.danger, fontSize: 12, fontWeight: '600', letterSpacing: 0.3 },
   legalRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, marginTop: 32, paddingBottom: 8 },
   legalLink: { paddingVertical: 6, paddingHorizontal: 4 },
   legalTxt: { color: theme.gold, fontSize: 12, fontWeight: '600', letterSpacing: 0.5 },

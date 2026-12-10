@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Alert, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -7,6 +7,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { api } from '../../src/api';
 import { theme } from '../../src/theme';
 import GoldButton from '../../src/components/GoldButton';
+import { openRazorpayCheckout } from '../../src/utils/razorpay';
 
 export default function Payment() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -22,25 +23,42 @@ export default function Payment() {
     })();
   }, [id]);
 
-  const createOrder = async () => {
+  const showError = (title: string, msg: string) => {
+    if (Platform.OS === 'web') window.alert(`${title}\n\n${msg}`);
+    else Alert.alert(title, msg);
+  };
+
+  const verify = async (body: any) => {
+    await api.post('/payments/verify', { application_id: id, ...body });
+    const { data } = await api.get(`/applications/${id}`);
+    setAppd(data);
+    if (Platform.OS !== 'web') {
+      Alert.alert('Payment successful', 'Your application is now confirmed.', [
+        { text: 'View Status', onPress: () => router.replace(`/application/${id}`) },
+      ]);
+    }
+  };
+
+  const pay = async () => {
     setLoading(true);
     try {
       const { data } = await api.post('/payments/create-order', { application_id: id });
       setOrder(data);
+      if (data.mode === 'dev_mock') return; // developer test mode: show the simulate button
+      const result = await openRazorpayCheckout(data);
+      if (!result) return; // user closed checkout
+      await verify(result);
     } catch (e: any) {
-      Alert.alert('Payment error', e?.response?.data?.detail || 'Failed to create order');
+      showError('Payment not completed', e?.response?.data?.detail || e?.message || 'Please try again.');
     } finally { setLoading(false); }
   };
 
-  const completeMock = async () => {
+  const completeDevMock = async () => {
     setLoading(true);
     try {
-      await api.post('/payments/verify', { application_id: id, mock: true });
-      Alert.alert('Payment successful', 'Your application is now confirmed.', [
-        { text: 'View Status', onPress: () => router.replace(`/application/${id}`) },
-      ]);
+      await verify({ razorpay_order_id: order.order_id });
     } catch (e: any) {
-      Alert.alert('Error', e?.response?.data?.detail || 'Verification failed');
+      showError('Error', e?.response?.data?.detail || 'Verification failed');
     } finally { setLoading(false); }
   };
 
@@ -91,20 +109,18 @@ export default function Payment() {
             <Text style={styles.successTitle}>Payment complete</Text>
             <GoldButton title="View Application" onPress={() => router.replace(`/application/${id}`)} style={{ marginTop: 12 }} />
           </View>
-        ) : !order ? (
-          <GoldButton title="Proceed to Pay" onPress={createOrder} loading={loading} testID="proceed-pay" />
-        ) : (
+        ) : order?.mode === 'dev_mock' ? (
           <>
-            {order.mock && (
-              <Text style={styles.mockNote}>
-                TEST MODE — Razorpay keys not configured. Tap below to simulate a successful payment.
-              </Text>
-            )}
-            <GoldButton title="Complete Payment" onPress={completeMock} loading={loading} testID="complete-pay" />
+            <Text style={styles.mockNote}>
+              DEVELOPER TEST MODE — the server has PAYMENTS_DEV_MOCK on. This never appears in production.
+            </Text>
+            <GoldButton title="Simulate Payment" onPress={completeDevMock} loading={loading} testID="complete-pay" />
           </>
+        ) : (
+          <GoldButton title={`Pay ₹${Math.round(appd.fee / 100)}`} onPress={pay} loading={loading} testID="proceed-pay" />
         )}
 
-        <Text style={styles.legal}>Transactions are secured with 256-bit encryption.</Text>
+        <Text style={styles.legal}>Payments are processed securely by Razorpay. Alee Club never sees or stores your card, UPI or bank details. Registration fees are subject to our refund policy.</Text>
       </ScrollView>
     </View>
   );

@@ -1,0 +1,17 @@
+// Extends app.json with values that come from environment variables at build time.
+// Set them in EAS (Project → Environment variables) or in eas.json, never commit secrets.
+//
+// EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID   e.g. 1234-abcd.apps.googleusercontent.com (iOS OAuth client)
+//   → its reversed form is registered as the URL scheme Google Sign-In needs on iOS.
+module.exports = ({ config }) => {
+  const plugins = [...(config.plugins || [])];
+  const iosClientId = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID || '';
+  if (iosClientId) {
+    const iosUrlScheme = `com.googleusercontent.apps.${iosClientId.replace('.apps.googleusercontent.com', '')}`;
+    plugins.push(['@react-native-google-signin/google-signin', { iosUrlScheme }]);
+  } else if (process.env.EAS_BUILD_PLATFORM === 'ios') {
+    // eslint-disable-next-line no-console
+    console.warn('EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID is not set: "Continue with Google" will be hidden on iOS.');
+  }
+  return { ...config, plugins };
+};

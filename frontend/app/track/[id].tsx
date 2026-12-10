@@ -9,6 +9,7 @@ import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import { api } from '../../src/api';
 import { theme } from '../../src/theme';
 import GoldButton from '../../src/components/GoldButton';
+import { useAppConfig } from '../../src/hooks/useAppConfig';
 
 const FULL_REG_URL = 'https://www.aleeclub.net/miss-mr-teen-india-form.php';
 
@@ -23,12 +24,14 @@ export default function TrackJourney() {
   const [otpVerified, setOtpVerified] = useState(false);
   const [otpSent, setOtpSent] = useState(false);
   const [otpHint, setOtpHint] = useState('');
+  const cfg = useAppConfig();
   const [loading, setLoading] = useState(false);
 
   const load = async () => {
     try {
       const { data } = await api.get(`/applications/${id}`);
       setAppd(data);
+      if (data.phone_verified) setOtpVerified(true);
       if (data.event_id) {
         const ev = await api.get(`/events/${data.event_id}`);
         setEvent(ev.data);
@@ -45,8 +48,8 @@ export default function TrackJourney() {
   const sendOtp = async () => {
     setLoading(true);
     try {
-      const { data } = await api.post('/auth/phone/start', { phone: appd.phone });
-      setOtpHint(`Test OTP: ${data.test_code || '123456'}`);
+      await api.post(`/applications/${id}/phone/send-otp`);
+      setOtpHint('OTP sent by SMS');
       setOtpSent(true);
     } catch (e: any) {
       Alert.alert('Error', e?.response?.data?.detail || 'Failed');
@@ -56,12 +59,12 @@ export default function TrackJourney() {
   const verifyOtp = async () => {
     setLoading(true);
     try {
-      await api.post('/auth/phone/verify', { phone: appd.phone, code: otp });
+      await api.post(`/applications/${id}/phone/verify`, { code: otp });
       setOtpVerified(true);
       setOtpOpen(false);
       Alert.alert('Verified ✓', 'Phone number verified successfully.');
     } catch (e: any) {
-      Alert.alert('Invalid OTP', e?.response?.data?.detail || 'Use 123456 for test mode.');
+      Alert.alert('Invalid OTP', e?.response?.data?.detail || 'Please check the code and try again.');
     } finally { setLoading(false); }
   };
 
@@ -152,9 +155,9 @@ export default function TrackJourney() {
           <Text style={styles.tinyNote}>Opens aleeclub.net registration form in popup.</Text>
         </Step>
 
+        {/* Step 5 — Phone verification (only when SMS OTP is configured on the server) */}
+        {cfg.phone_otp_enabled && (<>
         <Arrow />
-
-        {/* Step 5 — Phone verification */}
         <Step
           icon="phone-portrait"
           done={otpVerified}
@@ -177,6 +180,7 @@ export default function TrackJourney() {
             </View>
           )}
         </Step>
+        </>)}
       </ScrollView>
 
       {/* Full form modal (web iframe / native browser) */}
@@ -218,7 +222,7 @@ export default function TrackJourney() {
               onChangeText={setOtp}
               keyboardType="number-pad"
               maxLength={6}
-              placeholder="123456"
+              placeholder="6-digit code"
               placeholderTextColor={theme.textMuted}
               style={styles.otpInput}
               testID="otp-input-track"

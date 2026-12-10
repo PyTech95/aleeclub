@@ -11,6 +11,9 @@ import GoldButton from '../../src/components/GoldButton';
 import LuxInput from '../../src/components/LuxInput';
 import { theme } from '../../src/theme';
 import { configureGoogleSignIn, signInWithGoogle } from '../../src/utils/googleAuth';
+import { isAppleSignInAvailable, signInWithApple } from '../../src/utils/appleAuth';
+import { useAppConfig } from '../../src/hooks/useAppConfig';
+import * as AppleAuthentication from 'expo-apple-authentication';
 
 type Tab = 'phone' | 'email';
 type EmailMode = 'signin' | 'signup' | 'forgot' | 'reset';
@@ -18,7 +21,11 @@ type EmailMode = 'signin' | 'signup' | 'forgot' | 'reset';
 export default function AuthScreen() {
   const router = useRouter();
   const { setUser } = useAuth();
-  const [tab, setTab] = useState<Tab>('phone');
+  const cfg = useAppConfig();
+  // On iOS, Google Sign-In needs its own OAuth client id compiled into the app (see app.config.js)
+  const googleEnabled = cfg.google_sign_in_enabled && (Platform.OS !== 'ios' || !!process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID);
+  const [tab, setTab] = useState<Tab>('email');
+  const [appleAvailable, setAppleAvailable] = useState(false);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState('');
 
@@ -48,7 +55,14 @@ export default function AuthScreen() {
   useEffect(() => {
     // Configure the native Google Sign-In SDK once when this screen mounts
     configureGoogleSignIn();
+    isAppleSignInAvailable().then(setAppleAvailable);
   }, []);
+
+  useEffect(() => {
+    // Phone OTP is only offered when the server has a real SMS provider configured.
+    if (cfg.phone_otp_enabled) setTab('phone');
+    else setTab('email');
+  }, [cfg.phone_otp_enabled]);
 
   const switchTab = (t: Tab) => {
     setTab(t);
@@ -66,8 +80,8 @@ export default function AuthScreen() {
     if (!phone.trim() || phone.trim().length < 6) { setErr('Enter a valid phone number'); return; }
     setLoading(true);
     try {
-      const { data } = await api.post('/auth/phone/start', { phone: phone.trim(), name, city });
-      setHint(`Test OTP: ${data.test_code || '123456'}`);
+      await api.post('/auth/phone/start', { phone: phone.trim(), name, city });
+      setHint('');
       setPhoneStep('otp');
     } catch (e: any) {
       setErr(e?.response?.data?.detail || 'Failed to send OTP');
@@ -108,7 +122,7 @@ export default function AuthScreen() {
     if (!eName.trim()) { setErr('Enter your full name'); return; }
     if (!ePhone.trim() || ePhone.trim().length < 6) { setErr('Enter a valid phone number'); return; }
     if (!eEmail.trim() || !eEmail.includes('@')) { setErr('Enter a valid email address'); return; }
-    if (ePassword.length < 6) { setErr('Password must be at least 6 characters'); return; }
+    if (ePassword.length < 8) { setErr('Password must be at least 8 characters'); return; }
     if (ePassword !== eConfirm) { setErr('Passwords do not match'); return; }
     setLoading(true);
     try {
@@ -133,12 +147,8 @@ export default function AuthScreen() {
     setLoading(true);
     try {
       const { data } = await api.post('/auth/forgot-password', { email: eEmail.trim().toLowerCase() });
-      if (data.reset_token) {
-        setResetToken(data.reset_token);
-        setInfo(`Reset code: ${data.reset_token}  (use it below to set a new password)`);
-      } else {
-        setInfo('If this email is registered, a reset code has been sent.');
-      }
+      setResetToken('');
+      setInfo(data?.message || 'If this email is registered, a reset code has been sent to it.');
       setEmailMode('reset');
     } catch (e: any) {
       setErr(e?.response?.data?.detail || 'Could not start reset');
@@ -148,7 +158,7 @@ export default function AuthScreen() {
   const submitReset = async () => {
     setErr(''); setInfo('');
     if (!resetToken.trim()) { setErr('Enter the reset code'); return; }
-    if (resetNewPwd.length < 6) { setErr('Password must be at least 6 characters'); return; }
+    if (resetNewPwd.length < 8) { setErr('Password must be at least 8 characters'); return; }
     setLoading(true);
     try {
       await api.post('/auth/reset-password', {
@@ -182,6 +192,22 @@ export default function AuthScreen() {
       const detail = e?.response?.data?.detail;
       const msg = detail || e?.message || 'Google sign-in failed';
       setErr(msg);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // ============ APPLE (iOS) ============
+  const onApplePress = async () => {
+    setErr('');
+    setLoading(true);
+    try {
+      const result = await signInWithApple();
+      if (!result) return;
+      setUser(result.user);
+      routeAfterLogin(result.user);
+    } catch (e: any) {
+      setErr(e?.response?.data?.detail || e?.message || 'Apple sign-in failed');
     } finally {
       setLoading(false);
     }
@@ -226,7 +252,8 @@ export default function AuthScreen() {
           <Text style={styles.h1}>{headingTitle()}</Text>
           <Text style={styles.sub}>{headingSub()}</Text>
 
-          {/* Tab Switcher */}
+          {/* Tab Switcher (only when phone OTP is available) */}
+          {cfg.phone_otp_enabled && (
           <View style={styles.tabs}>
             <TouchableOpacity
               style={[styles.tab, tab === 'phone' && styles.tabActive]}
@@ -245,12 +272,13 @@ export default function AuthScreen() {
               <Text style={[styles.tabTxt, tab === 'email' && styles.tabTxtActive]}>Email</Text>
             </TouchableOpacity>
           </View>
+          )}
 
           {/* ============ PHONE TAB ============ */}
           {tab === 'phone' && phoneStep === 'phone' && (
             <View style={styles.form}>
               <LuxInput label="Full Name" placeholder="Your name" value={name} onChangeText={setName} testID="phone-name" />
-              <LuxInput label="Phone Number" placeholder="+91 98765 43210" keyboardType="phone-pad" value={phone} onChangeText={setPhone} testID="phone-input" />
+              <LuxInput label="Phone Number" placeholder="98765 43210" keyboardType="phone-pad" value={phone} onChangeText={setPhone} testID="phone-input" />
               <LuxInput label="City (optional)" placeholder="Mumbai" value={city} onChangeText={setCity} testID="phone-city" />
               {err ? <Text style={styles.err}>{err}</Text> : null}
               <GoldButton title="Send OTP" onPress={sendOtp} loading={loading} style={{ marginTop: 8 }} testID="send-otp-btn" />
@@ -278,9 +306,11 @@ export default function AuthScreen() {
               {err ? <Text style={styles.err}>{err}</Text> : null}
               <GoldButton title="Sign In" onPress={emailSignIn} loading={loading} style={{ marginTop: 8 }} testID="email-signin-btn" />
               <View style={styles.linkRow}>
-                <TouchableOpacity onPress={() => { setErr(''); setInfo(''); setEmailMode('forgot'); }} testID="forgot-link">
-                  <Text style={styles.linkTxt}>Forgot password?</Text>
-                </TouchableOpacity>
+                {cfg.password_reset_enabled ? (
+                  <TouchableOpacity onPress={() => { setErr(''); setInfo(''); setEmailMode('forgot'); }} testID="forgot-link">
+                    <Text style={styles.linkTxt}>Forgot password?</Text>
+                  </TouchableOpacity>
+                ) : <View />}
                 <TouchableOpacity onPress={() => { setErr(''); setInfo(''); setEmailMode('signup'); }} testID="signup-link">
                   <Text style={styles.linkTxt}>Create account</Text>
                 </TouchableOpacity>
@@ -293,7 +323,7 @@ export default function AuthScreen() {
               <LuxInput label="Full Name *" placeholder="Your name" value={eName} onChangeText={setEName} testID="signup-name" />
               <LuxInput label="Phone Number *" placeholder="+91 98765 43210" keyboardType="phone-pad" value={ePhone} onChangeText={setEPhone} testID="signup-phone" />
               <LuxInput label="Email Address *" placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" value={eEmail} onChangeText={setEEmail} testID="signup-email" />
-              <PasswordInput label="Password *" placeholder="Min 6 characters" value={ePassword} onChangeText={setEPassword} show={showPwd} setShow={setShowPwd} testID="signup-password" />
+              <PasswordInput label="Password *" placeholder="Min 8 characters" value={ePassword} onChangeText={setEPassword} show={showPwd} setShow={setShowPwd} testID="signup-password" />
               <PasswordInput label="Confirm Password *" placeholder="Repeat password" value={eConfirm} onChangeText={setEConfirm} show={showConfirm} setShow={setShowConfirm} testID="signup-confirm" />
               <LuxInput label="City (optional)" placeholder="Mumbai" value={eCity} onChangeText={setECity} testID="signup-city" />
               {err ? <Text style={styles.err}>{err}</Text> : null}
@@ -318,8 +348,8 @@ export default function AuthScreen() {
           {tab === 'email' && emailMode === 'reset' && (
             <View style={styles.form}>
               <LuxInput label="Email Address" placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" value={eEmail} onChangeText={setEEmail} testID="reset-email" />
-              <LuxInput label="Reset Code" placeholder="8-character code" autoCapitalize="characters" value={resetToken} onChangeText={setResetToken} testID="reset-token" />
-              <PasswordInput label="New Password" placeholder="Min 6 characters" value={resetNewPwd} onChangeText={setResetNewPwd} show={showResetPwd} setShow={setShowResetPwd} testID="reset-new-password" />
+              <LuxInput label="Reset Code" placeholder="6-digit code from your email" keyboardType="number-pad" maxLength={6} value={resetToken} onChangeText={setResetToken} testID="reset-token" />
+              <PasswordInput label="New Password" placeholder="Min 8 characters" value={resetNewPwd} onChangeText={setResetNewPwd} show={showResetPwd} setShow={setShowResetPwd} testID="reset-new-password" />
               {info ? <Text style={styles.info}>{info}</Text> : null}
               {err ? <Text style={styles.err}>{err}</Text> : null}
               <GoldButton title="Update Password" onPress={submitReset} loading={loading} style={{ marginTop: 8 }} testID="reset-submit-btn" />
@@ -330,11 +360,21 @@ export default function AuthScreen() {
           )}
 
           {/* ============ GOOGLE CONTINUE (only on entry sub-modes) ============ */}
-          {((tab === 'phone' && phoneStep === 'phone') || (tab === 'email' && emailMode === 'signin')) && (
+          {((tab === 'phone' && phoneStep === 'phone') || (tab === 'email' && emailMode === 'signin')) && ((appleAvailable && cfg.apple_sign_in_enabled) || googleEnabled) && (
             <>
               <View style={styles.divider}>
                 <View style={styles.line} /><Text style={styles.dividerTxt}>OR CONTINUE WITH</Text><View style={styles.line} />
               </View>
+              {appleAvailable && cfg.apple_sign_in_enabled && (
+                <AppleAuthentication.AppleAuthenticationButton
+                  buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
+                  buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.WHITE}
+                  cornerRadius={14}
+                  style={styles.appleBtn}
+                  onPress={onApplePress}
+                />
+              )}
+              {googleEnabled && (
               <TouchableOpacity
                 style={styles.googleBtn}
                 onPress={onGooglePress}
@@ -345,6 +385,7 @@ export default function AuthScreen() {
                 <FontAwesome name="google" size={18} color="#fff" />
                 <Text style={styles.googleTxt}>Continue with Google</Text>
               </TouchableOpacity>
+              )}
             </>
           )}
 
@@ -403,6 +444,7 @@ const styles = StyleSheet.create({
   divider: { flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: 22 },
   line: { flex: 1, height: 1, backgroundColor: theme.border },
   dividerTxt: { color: theme.textMuted, fontSize: 10, letterSpacing: 2, fontWeight: '600' },
+  appleBtn: { height: 50, width: '100%', marginBottom: 12 },
   googleBtn: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 10, paddingVertical: 15, borderRadius: 14, borderWidth: 1, borderColor: theme.borderGold, backgroundColor: 'rgba(212,175,55,0.08)' },
   googleTxt: { color: theme.white, fontSize: 14, fontWeight: '600', letterSpacing: 0.4 },
   resend: { color: theme.gold, fontSize: 13, letterSpacing: 0.5, fontWeight: '600' },
