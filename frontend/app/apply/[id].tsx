@@ -8,7 +8,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { api } from '../../src/api';
 import { useAuth } from '../../src/context/AuthContext';
-import { theme } from '../../src/theme';
+import { theme, themed, fg } from '../../src/theme';
 import GoldButton from '../../src/components/GoldButton';
 import { openRazorpayCheckout } from '../../src/utils/razorpay';
 
@@ -238,16 +238,16 @@ export default function Apply() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 20 },
-  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.06)', alignItems: 'center', justifyContent: 'center' },
+  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: fg(0.06), alignItems: 'center', justifyContent: 'center' },
   h1: { color: theme.white, fontSize: 28, fontFamily: 'PlayfairDisplay_600SemiBold' },
   eventCard: { padding: 18, borderRadius: 16, borderWidth: 1, borderColor: theme.borderGold, backgroundColor: 'rgba(212,175,55,0.05)', marginBottom: 22 },
   eventEyebrow: { color: theme.gold, fontSize: 10, letterSpacing: 2.5, fontWeight: '700' },
   eventTitle: { color: theme.white, fontSize: 18, fontFamily: 'PlayfairDisplay_600SemiBold', marginTop: 4 },
   eventMeta: { color: theme.textSecondary, fontSize: 12, marginTop: 4 },
   label: { color: theme.textSecondary, fontSize: 11, letterSpacing: 1.5, fontWeight: '600', marginBottom: 6, textTransform: 'uppercase', marginTop: 10 },
-  input: { backgroundColor: 'rgba(255,255,255,0.04)', borderWidth: 1, borderColor: theme.border, borderRadius: 12, padding: 14, color: theme.white, fontSize: 15, marginBottom: 6 },
+  input: { backgroundColor: fg(0.04), borderWidth: 1, borderColor: theme.border, borderRadius: 12, padding: 14, color: theme.white, fontSize: 15, marginBottom: 6 },
   chipRow: { flexDirection: 'row', gap: 8, marginBottom: 6 },
   chip: { paddingVertical: 10, paddingHorizontal: 16, borderRadius: 20, borderWidth: 1, borderColor: theme.border },
   chipActive: { borderColor: theme.gold, backgroundColor: 'rgba(212,175,55,0.12)' },
@@ -278,4 +278,4 @@ const styles = StyleSheet.create({
   regLabel: { color: theme.gold, fontSize: 10, letterSpacing: 2, fontWeight: '700' },
   regNum: { color: theme.white, fontSize: 26, fontWeight: '800', letterSpacing: 3, marginTop: 8 },
   backHome: { color: theme.gold, fontSize: 13, letterSpacing: 1, fontWeight: '600' },
-});
+}));

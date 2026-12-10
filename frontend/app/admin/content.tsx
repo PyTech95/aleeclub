@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { api } from '../../src/api';
-import { theme } from '../../src/theme';
+import { theme, themed, fg } from '../../src/theme';
 import GoldButton from '../../src/components/GoldButton';
 import { setCachedSupportEmail } from '../../src/hooks/useSupportEmail';
 
@@ -189,7 +189,7 @@ export default function ContentManager() {
           <Text style={[styles.subSection, { marginTop: 20 }]}>Existing achievements</Text>
           {(settings.star_achievements || []).map((s: any, i: number) => (
             <View key={i} style={styles.starRow}>
-              {s.img ? <Image source={{ uri: s.img }} style={styles.starImg} /> : <View style={[styles.starImg, { backgroundColor: '#222' }]} />}
+              {s.img ? <Image source={{ uri: s.img }} style={styles.starImg} /> : <View style={[styles.starImg, { backgroundColor: theme.raised }]} />}
               <View style={{ flex: 1 }}>
                 <Text style={styles.starName}>{s.name}</Text>
                 <Text style={styles.starYear}>{s.year}</Text>
@@ -206,21 +206,21 @@ export default function ContentManager() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 20 },
-  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.06)', alignItems: 'center', justifyContent: 'center' },
+  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: fg(0.06), alignItems: 'center', justifyContent: 'center' },
   eyebrow: { color: theme.gold, fontSize: 10, letterSpacing: 3, fontWeight: '700' },
   h1: { color: theme.white, fontSize: 28, fontFamily: 'PlayfairDisplay_600SemiBold', marginTop: 2 },
   section: { color: theme.white, fontSize: 20, fontFamily: 'PlayfairDisplay_600SemiBold', marginTop: 6, marginBottom: 12 },
   subSection: { color: theme.gold, fontSize: 11, letterSpacing: 2, fontWeight: '700', marginTop: 6, marginBottom: 8 },
   label: { color: theme.textSecondary, fontSize: 10, letterSpacing: 1.5, fontWeight: '600', marginBottom: 6, textTransform: 'uppercase', marginTop: 8 },
-  input: { backgroundColor: 'rgba(255,255,255,0.04)', borderWidth: 1, borderColor: theme.border, borderRadius: 12, padding: 12, color: theme.white, fontSize: 13, marginBottom: 4 },
-  preview: { width: '100%', height: 140, borderRadius: 12, marginVertical: 8, backgroundColor: '#111' },
+  input: { backgroundColor: fg(0.04), borderWidth: 1, borderColor: theme.border, borderRadius: 12, padding: 12, color: theme.white, fontSize: 13, marginBottom: 4 },
+  preview: { width: '100%', height: 140, borderRadius: 12, marginVertical: 8, backgroundColor: theme.raised },
   divider: { height: 1, backgroundColor: theme.border, marginVertical: 22 },
   starRow: { flexDirection: 'row', gap: 12, alignItems: 'center', padding: 10, borderRadius: 14, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.cardBg, marginBottom: 8 },
-  starImg: { width: 56, height: 56, borderRadius: 10, backgroundColor: '#111' },
+  starImg: { width: 56, height: 56, borderRadius: 10, backgroundColor: theme.raised },
   starName: { color: theme.white, fontSize: 14, fontFamily: 'PlayfairDisplay_600SemiBold' },
   starYear: { color: theme.gold, fontSize: 11, marginTop: 2 },
   starUrl: { color: theme.textMuted, fontSize: 10, marginTop: 3 },
   delBtn: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: theme.danger },
-});
+}));

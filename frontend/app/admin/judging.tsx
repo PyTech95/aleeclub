@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, Image, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
 import { api } from '../../src/api';
-import { theme } from '../../src/theme';
+import { theme, themed, fg } from '../../src/theme';
 import { exportToCsv } from '../../src/utils/csv';
 import { AdminScreen, Card, Field, Chips, Btn, Pill, KpiRow, Kpi, Sheet, Empty, IconBtn, notify, errMsg, today, adminStyles as a } from '../../src/admin/ui';
 
@@ -95,11 +95,11 @@ export default function Judging() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 20, marginBottom: 8, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.cardBg },
   rank: { color: theme.gold, fontWeight: '800', width: 30, fontSize: 14 },
   photo: { width: 44, height: 44, borderRadius: 22 },
-  ph: { backgroundColor: 'rgba(255,255,255,0.06)', alignItems: 'center', justifyContent: 'center' },
+  ph: { backgroundColor: fg(0.06), alignItems: 'center', justifyContent: 'center' },
   score: { color: theme.gold, fontSize: 22, fontWeight: '800' },
   scoreRow: { flexDirection: 'row', gap: 10, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: theme.border },
-});
+}));

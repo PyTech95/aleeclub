@@ -8,7 +8,7 @@ import { useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { api } from '../../src/api';
 import { useAuth } from '../../src/context/AuthContext';
-import { theme, fonts, CATEGORY_META, gradients } from '../../src/theme';
+import { theme, fonts, CATEGORY_META, gradients, themed, fg } from '../../src/theme';
 import { logoB64 } from '../../src/logoImage';
 import EventCard from '../../src/components/EventCard';
 import SectionHeader from '../../src/components/SectionHeader';
@@ -217,7 +217,7 @@ export default function Home() {
             {Object.entries(CATEGORY_META).map(([id, m]) => (
               <TouchableOpacity key={id} style={styles.cat} onPress={() => { tap(); router.push({ pathname: '/(tabs)/events', params: { category: id } }); }} testID={`cat-${id}`}>
                 <LinearGradient colors={m.colors as any} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-                <Ionicons name={m.icon as any} size={24} color={theme.gold} />
+                <Ionicons name={m.icon as any} size={24} color={theme.goldOnImage} />
                 <Text style={styles.catTxt}>{m.label}</Text>
               </TouchableOpacity>
             ))}
@@ -292,25 +292,25 @@ export default function Home() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   glow: { position: 'absolute', top: 0, left: 0, right: 0, height: 320 },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 24, paddingTop: 8 },
   logo: { width: 110, height: 46 },
-  iconBtn: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: theme.border, backgroundColor: 'rgba(255,255,255,0.05)' },
+  iconBtn: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: theme.border, backgroundColor: fg(0.05) },
   pad: { paddingHorizontal: 24 },
   hello: { color: theme.textSecondary, fontSize: 14, marginTop: 14 },
   name: { color: theme.white, fontSize: 32, fontFamily: fonts.display, marginTop: 2 },
   eyebrow: { color: theme.gold, fontSize: 10, letterSpacing: 3, fontWeight: '700' },
   section: { marginTop: 30 },
 
-  nextCard: { borderRadius: 24, padding: 18, overflow: 'hidden', borderWidth: 1, borderColor: theme.borderGold, backgroundColor: '#0D0B06' },
+  nextCard: { borderRadius: 24, padding: 18, overflow: 'hidden', borderWidth: 1, borderColor: theme.borderGold, backgroundColor: theme.raisedGold },
   nextRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 12 },
   nextIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: theme.gold, alignItems: 'center', justifyContent: 'center' },
   nextTitle: { color: theme.white, fontSize: 18, fontFamily: fonts.display },
   nextSub: { color: theme.textSecondary, fontSize: 12, marginTop: 2 },
   steps: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 18 },
   step: { alignItems: 'center', gap: 5, flex: 1 },
-  stepDot: { width: 18, height: 18, borderRadius: 9, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center' },
+  stepDot: { width: 18, height: 18, borderRadius: 9, borderWidth: 1.5, borderColor: fg(0.2), alignItems: 'center', justifyContent: 'center' },
   stepDone: { backgroundColor: theme.gold, borderColor: theme.gold },
   stepNow: { borderColor: theme.gold, borderWidth: 2, backgroundColor: 'rgba(212,175,55,0.25)' },
   stepTxt: { color: theme.textMuted, fontSize: 10, fontWeight: '600' },
@@ -320,14 +320,14 @@ const styles = StyleSheet.create({
 
   quickRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 22 },
   quick: { alignItems: 'center', gap: 8, width: '23%' },
-  quickIcon: { width: 58, height: 58, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: '#12110D', borderWidth: 1, borderColor: 'rgba(212,175,55,0.22)' },
+  quickIcon: { width: 58, height: 58, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.raised, borderWidth: 1, borderColor: 'rgba(212,175,55,0.22)' },
   quickTxt: { color: theme.white, fontSize: 11, fontWeight: '600', textAlign: 'center' },
 
   emptyCard: { borderRadius: 20, padding: 22, alignItems: 'center', gap: 10, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.cardBg },
   emptyTxt: { color: theme.textSecondary, fontSize: 13, textAlign: 'center', lineHeight: 19 },
 
   cat: { width: 96, height: 96, borderRadius: 22, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', gap: 8, borderWidth: 1, borderColor: 'rgba(212,175,55,0.22)' },
-  catTxt: { color: theme.white, fontSize: 12, fontWeight: '700' },
+  catTxt: { color: theme.onImage, fontSize: 12, fontWeight: '700' },
 
   profCard: { borderRadius: 20, padding: 16, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.cardBg },
   profTitle: { color: theme.white, fontSize: 15, fontWeight: '700' },
@@ -335,20 +335,20 @@ const styles = StyleSheet.create({
   profHint: { color: theme.textMuted, fontSize: 11, marginTop: 10 },
 
   videoCard: { height: 220, borderRadius: 24, overflow: 'hidden', backgroundColor: theme.cardBg, borderWidth: 1, borderColor: theme.borderGold },
-  playBtn: { position: 'absolute', top: 18, right: 18, width: 52, height: 52, borderRadius: 26, backgroundColor: theme.gold, alignItems: 'center', justifyContent: 'center', paddingLeft: 3 },
+  playBtn: { position: 'absolute', top: 18, right: 18, width: 52, height: 52, borderRadius: 26, backgroundColor: theme.goldOnImage, alignItems: 'center', justifyContent: 'center', paddingLeft: 3 },
   videoFooter: { position: 'absolute', left: 18, right: 18, bottom: 16 },
-  videoTitle: { color: theme.white, fontSize: 18, fontFamily: fonts.display },
-  videoMeta: { color: theme.gold, fontSize: 12, marginTop: 4 },
+  videoTitle: { color: theme.onImage, fontSize: 18, fontFamily: fonts.display },
+  videoMeta: { color: theme.goldOnImage, fontSize: 12, marginTop: 4 },
 
   star: { width: 140, height: 190, borderRadius: 18, overflow: 'hidden', backgroundColor: theme.cardBg, borderWidth: 1, borderColor: theme.borderGold },
-  crown: { position: 'absolute', top: 8, left: 8, width: 24, height: 24, borderRadius: 12, backgroundColor: theme.gold, alignItems: 'center', justifyContent: 'center' },
+  crown: { position: 'absolute', top: 8, left: 8, width: 24, height: 24, borderRadius: 12, backgroundColor: theme.goldOnImage, alignItems: 'center', justifyContent: 'center' },
   starContent: { position: 'absolute', left: 10, right: 10, bottom: 10 },
-  starName: { color: theme.white, fontSize: 14, fontFamily: fonts.displaySemi },
-  starYear: { color: theme.gold, fontSize: 10, marginTop: 2, fontWeight: '700' },
+  starName: { color: theme.onImage, fontSize: 14, fontFamily: fonts.displaySemi },
+  starYear: { color: theme.goldOnImage, fontSize: 10, marginTop: 2, fontWeight: '700' },
 
   realityCard: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16, borderRadius: 20, backgroundColor: theme.cardBg, borderWidth: 1, borderColor: theme.border },
   ytIcon: { width: 48, height: 48, borderRadius: 14, backgroundColor: 'rgba(255,59,48,0.12)', alignItems: 'center', justifyContent: 'center' },
   realityTitle: { color: theme.white, fontSize: 16, fontFamily: fonts.displaySemi },
   realitySub: { color: theme.textSecondary, fontSize: 12, marginTop: 2 },
   footer: { color: 'rgba(212,175,55,0.35)', fontSize: 10, letterSpacing: 5, textAlign: 'center', marginTop: 36, fontWeight: '700' },
-});
+}));

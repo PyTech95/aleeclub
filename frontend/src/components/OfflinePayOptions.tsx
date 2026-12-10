@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Linking } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { api } from '../api';
-import { theme } from '../theme';
+import { theme, themed } from '../theme';
 
 /** Other ways to pay (UPI / bank / cash) that the admin turned on in Admin → Payment Settings. */
 export default function OfflinePayOptions({ reference }: { reference?: string }) {
@@ -61,7 +61,7 @@ export default function OfflinePayOptions({ reference }: { reference?: string })
   );
 }
 
-const s = StyleSheet.create({
+const s = themed(() => ({
   wrap: { marginTop: 16, borderWidth: 1, borderColor: theme.border, borderRadius: 16, padding: 16, backgroundColor: theme.cardBg },
   head: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   title: { color: theme.white, fontSize: 15, fontWeight: '600', flex: 1 },
@@ -71,4 +71,4 @@ const s = StyleSheet.create({
   note: { color: theme.textMuted, fontSize: 12, lineHeight: 18 },
   wa: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', borderWidth: 1, borderColor: 'rgba(37,211,102,0.5)', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },
   waTxt: { color: '#25D366', fontSize: 13, fontWeight: '700' },
-});
+}));

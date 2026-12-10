@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, TextInput } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
 import { api } from '../../src/api';
-import { theme } from '../../src/theme';
+import { theme, themed, fg } from '../../src/theme';
 import { AdminScreen, Chips, Btn, Empty, notify, errMsg, adminStyles as a } from '../../src/admin/ui';
 
 const GROUPS = ['', 'ledger', 'application', 'payment_gateway', 'event', 'user', 'settings', 'broadcast'] as const;
@@ -74,9 +74,9 @@ export default function AuditLog() {
   );
 }
 
-const styles = StyleSheet.create({
-  search: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: theme.border, borderRadius: 12, paddingHorizontal: 12, backgroundColor: 'rgba(255,255,255,0.03)' },
+const styles = themed(() => ({
+  search: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: theme.border, borderRadius: 12, paddingHorizontal: 12, backgroundColor: fg(0.03) },
   row: { flexDirection: 'row', gap: 12, marginHorizontal: 20, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: theme.border },
   icon: { width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(212,175,55,0.12)', alignItems: 'center', justifyContent: 'center' },
   what: { color: theme.white, fontSize: 14, marginBottom: 3 },
-});
+}));

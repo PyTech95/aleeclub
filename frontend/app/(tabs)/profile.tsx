@@ -7,9 +7,10 @@ import * as ImagePicker from 'expo-image-picker';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { api } from '../../src/api';
 import { useAuth } from '../../src/context/AuthContext';
-import { theme } from '../../src/theme';
+import { theme, themed, fg, bgA, getThemeMode } from '../../src/theme';
 import GoldButton from '../../src/components/GoldButton';
 import ProgressBar from '../../src/components/ProgressBar';
+import ThemeToggle from '../../src/components/ThemeToggle';
 import AleeIdCard from '../../src/components/AleeIdCard';
 import { profileProgress } from '../../src/utils/profileProgress';
 import { useAppConfig } from '../../src/hooks/useAppConfig';
@@ -161,9 +162,9 @@ export default function Profile() {
           {user.cover_photo ? (
             <Image source={{ uri: user.cover_photo }} style={StyleSheet.absoluteFill} />
           ) : (
-            <LinearGradient colors={['#3A2E10', '#17130A', '#050505']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+            <LinearGradient colors={getThemeMode() === 'dark' ? ['#3A2E10', '#17130A', theme.bg] : ['#E6D29C', '#F2E8CC', theme.bg]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
           )}
-          <LinearGradient colors={['rgba(5,5,5,0.2)', 'rgba(5,5,5,0.9)']} style={StyleSheet.absoluteFill} />
+          <LinearGradient colors={[bgA(0.2), bgA(0.9)]} style={StyleSheet.absoluteFill} />
           <SafeAreaView edges={['top']} style={styles.coverTop}>
             <TouchableOpacity onPress={() => pickImage('cover_photo')} style={styles.coverBtn} testID="edit-cover">
               <Ionicons name="image" size={14} color={theme.white} />
@@ -303,12 +304,13 @@ export default function Profile() {
 
             {/* Menu */}
             <View style={styles.menu}>
+              <ThemeToggle />
               {[
                 { icon: 'notifications-outline', label: 'Notifications', to: '/notifications' },
                 { icon: 'trophy-outline', label: 'My Journey', to: '/(tabs)/dashboard' },
                 { icon: 'help-buoy-outline', label: 'Help & Contact', to: '/help' },
               ].map((m, i) => (
-                <TouchableOpacity key={m.label} style={[styles.menuRow, i > 0 && styles.menuDiv]} onPress={() => router.push(m.to as any)} testID={`menu-${m.label}`}>
+                <TouchableOpacity key={m.label} style={[styles.menuRow, styles.menuDiv]} onPress={() => router.push(m.to as any)} testID={`menu-${m.label}`}>
                   <Ionicons name={m.icon as any} size={18} color={theme.gold} />
                   <Text style={styles.menuTxt}>{m.label}</Text>
                   <Ionicons name="chevron-forward" size={16} color={theme.textMuted} />
@@ -398,24 +400,24 @@ function Detail({ label, val }: any) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   menu: { marginTop: 28, borderRadius: 18, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.cardBg },
   menuRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 15 },
   menuDiv: { borderTopWidth: 1, borderTopColor: theme.border },
   menuTxt: { color: theme.white, fontSize: 14, fontWeight: '600', flex: 1 },
-  progCard: { marginTop: 16, borderRadius: 18, padding: 16, borderWidth: 1, borderColor: theme.borderGold, backgroundColor: '#100E08' },
+  progCard: { marginTop: 16, borderRadius: 18, padding: 16, borderWidth: 1, borderColor: theme.borderGold, backgroundColor: theme.raisedGold },
   progTitle: { color: theme.white, fontSize: 14, fontWeight: '700', flexShrink: 1 },
   progPct: { color: theme.gold, fontSize: 20, fontWeight: '800' },
   missingRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 12 },
   missingChip: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999, borderWidth: 1, borderColor: theme.border },
   missingTxt: { color: theme.textSecondary, fontSize: 11 },
   idHint: { color: theme.textMuted, fontSize: 11, textAlign: 'center', marginTop: 8 },
-  cover: { height: 220, width: '100%', backgroundColor: '#111' },
+  cover: { height: 220, width: '100%', backgroundColor: theme.raised },
   coverTop: { position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 14 },
-  coverBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: 'rgba(0,0,0,0.4)', borderWidth: 1, borderColor: theme.border },
+  coverBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: bgA(0.7), borderWidth: 1, borderColor: theme.border },
   coverBtnTxt: { color: theme.white, fontSize: 11, fontWeight: '500' },
   avatarWrap: { alignItems: 'center', marginTop: -60 },
-  avatar: { width: 120, height: 120, borderRadius: 60, borderWidth: 3, borderColor: theme.gold, backgroundColor: '#111' },
+  avatar: { width: 120, height: 120, borderRadius: 60, borderWidth: 3, borderColor: theme.gold, backgroundColor: theme.raised },
   avatarPlaceholder: { alignItems: 'center', justifyContent: 'center' },
   avatarEdit: { position: 'absolute', bottom: 4, right: 4, width: 30, height: 30, borderRadius: 15, backgroundColor: theme.gold, alignItems: 'center', justifyContent: 'center' },
   name: { color: theme.white, fontSize: 24, fontFamily: 'PlayfairDisplay_600SemiBold', marginTop: 10 },
@@ -437,15 +439,15 @@ const styles = StyleSheet.create({
   body1: { color: theme.textSecondary, fontSize: 14, lineHeight: 21 },
   mutedLine: { color: theme.textMuted, fontSize: 13 },
   detailGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  detail: { flex: 1, minWidth: '45%', padding: 14, borderWidth: 1, borderColor: theme.border, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.02)' },
+  detail: { flex: 1, minWidth: '45%', padding: 14, borderWidth: 1, borderColor: theme.border, borderRadius: 14, backgroundColor: fg(0.02) },
   detailLabel: { color: theme.textMuted, fontSize: 10, letterSpacing: 1.5, fontWeight: '600' },
   detailVal: { color: theme.white, fontSize: 16, marginTop: 4, fontFamily: 'PlayfairDisplay_600SemiBold' },
   actionLink: { color: theme.gold, fontSize: 12, fontWeight: '600', letterSpacing: 1 },
   portfolioGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  portItem: { width: 100, height: 100, borderRadius: 12, overflow: 'hidden', backgroundColor: '#111', borderWidth: 1, borderColor: theme.border },
+  portItem: { width: 100, height: 100, borderRadius: 12, overflow: 'hidden', backgroundColor: theme.raised, borderWidth: 1, borderColor: theme.border },
   portDelete: { position: 'absolute', top: 4, right: 4, width: 22, height: 22, borderRadius: 11, backgroundColor: 'rgba(0,0,0,0.7)', alignItems: 'center', justifyContent: 'center' },
   label: { color: theme.textSecondary, fontSize: 11, fontWeight: '600', letterSpacing: 1.5, marginBottom: 6 },
-  input: { backgroundColor: 'rgba(255,255,255,0.04)', borderWidth: 1, borderColor: theme.border, borderRadius: 12, padding: 12, color: theme.white, fontSize: 14 },
+  input: { backgroundColor: fg(0.04), borderWidth: 1, borderColor: theme.border, borderRadius: 12, padding: 12, color: theme.white, fontSize: 14 },
   aiNote: { color: theme.textMuted, fontSize: 10, marginTop: 10, lineHeight: 14 },
   supportRow: { flexDirection: 'row', alignSelf: 'center', alignItems: 'center', gap: 6, marginTop: 14 },
   supportTxt: { color: theme.textSecondary, fontSize: 12 },
@@ -455,4 +457,4 @@ const styles = StyleSheet.create({
   legalLink: { paddingVertical: 6, paddingHorizontal: 4 },
   legalTxt: { color: theme.gold, fontSize: 12, fontWeight: '600', letterSpacing: 0.5 },
   legalDot: { color: theme.textMuted, fontSize: 12 },
-});
+}));

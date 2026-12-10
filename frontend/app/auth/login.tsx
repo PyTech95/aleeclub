@@ -9,7 +9,7 @@ import { api, setToken } from '../../src/api';
 import { useAuth } from '../../src/context/AuthContext';
 import GoldButton from '../../src/components/GoldButton';
 import LuxInput from '../../src/components/LuxInput';
-import { theme } from '../../src/theme';
+import { theme, themed, fg } from '../../src/theme';
 import { configureGoogleSignIn, signInWithGoogle } from '../../src/utils/googleAuth';
 import { isAppleSignInAvailable, signInWithApple } from '../../src/utils/appleAuth';
 import { useAppConfig } from '../../src/hooks/useAppConfig';
@@ -427,14 +427,14 @@ function PasswordInput({ label, placeholder, value, onChangeText, show, setShow,
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   safe: { flex: 1, backgroundColor: theme.bg },
   scroll: { padding: 28, flexGrow: 1 },
-  back: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.06)', alignItems: 'center', justifyContent: 'center', marginBottom: 24 },
+  back: { width: 40, height: 40, borderRadius: 20, backgroundColor: fg(0.06), alignItems: 'center', justifyContent: 'center', marginBottom: 24 },
   eyebrow: { color: theme.gold, fontSize: 11, letterSpacing: 4, fontWeight: '700' },
   h1: { color: theme.white, fontSize: 34, lineHeight: 38, fontFamily: 'PlayfairDisplay_600SemiBold', marginTop: 8 },
   sub: { color: theme.textSecondary, fontSize: 14, marginTop: 10, marginBottom: 20, lineHeight: 20 },
-  tabs: { flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.04)', borderRadius: 14, padding: 4, marginBottom: 20, borderWidth: 1, borderColor: theme.border },
+  tabs: { flexDirection: 'row', backgroundColor: fg(0.04), borderRadius: 14, padding: 4, marginBottom: 20, borderWidth: 1, borderColor: theme.border },
   tab: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 12, borderRadius: 10 },
   tabActive: { backgroundColor: 'rgba(212,175,55,0.12)', borderWidth: 1, borderColor: theme.borderGold },
   tabTxt: { color: theme.textMuted, fontSize: 12, fontWeight: '600', letterSpacing: 1 },
@@ -455,7 +455,7 @@ const styles = StyleSheet.create({
   linkRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 16, paddingHorizontal: 4 },
   linkTxt: { color: theme.gold, fontSize: 12, fontWeight: '600', letterSpacing: 0.3 },
   pwdLabel: { color: theme.textSecondary, fontSize: 11, letterSpacing: 1.5, fontWeight: '600', marginBottom: 6, textTransform: 'uppercase' },
-  pwdWrap: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: theme.border, backgroundColor: 'rgba(255,255,255,0.04)', borderRadius: 12, paddingRight: 4 },
+  pwdWrap: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: theme.border, backgroundColor: fg(0.04), borderRadius: 12, paddingRight: 4 },
   pwdInput: { flex: 1, color: theme.white, fontSize: 14, padding: 14 },
   pwdEye: { padding: 10 },
-});
+}));

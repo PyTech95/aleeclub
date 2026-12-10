@@ -3,10 +3,11 @@ import { View, Text, StyleSheet, Image, ScrollView, TouchableOpacity, useWindowD
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../src/context/AuthContext';
 import GoldButton from '../src/components/GoldButton';
-import { theme, fonts } from '../src/theme';
+import { theme, fonts, themed } from '../src/theme';
 import { logoB64 } from '../src/logoImage';
 import { tap } from '../src/utils/haptics';
 
@@ -78,6 +79,7 @@ export default function Welcome() {
 
   return (
     <View style={styles.container}>
+      <StatusBar style="light" />
       {/* Background: stage photo on the first slide, soft gold glow on the others */}
       <Image source={require('../assets/hero.jpg')} style={[StyleSheet.absoluteFill, { opacity: index === 0 ? 0.55 : 0.12 }]} resizeMode="cover" blurRadius={index === 0 ? 0 : 6} />
       <LinearGradient colors={['rgba(5,5,5,0.35)', 'rgba(5,5,5,0.75)', '#050505']} locations={[0, 0.45, 0.75]} style={StyleSheet.absoluteFill} />
@@ -104,7 +106,7 @@ export default function Welcome() {
               {s.icon ? (
                 <View style={styles.iconWrap}>
                   <LinearGradient colors={['rgba(212,175,55,0.35)', 'rgba(212,175,55,0.05)']} style={StyleSheet.absoluteFill} />
-                  <Ionicons name={s.icon as any} size={40} color={theme.gold} />
+                  <Ionicons name={s.icon as any} size={40} color={theme.goldOnImage} />
                 </View>
               ) : null}
               <Text style={styles.eyebrow}>{s.eyebrow}</Text>
@@ -123,7 +125,7 @@ export default function Welcome() {
           <GoldButton title={index < SLIDES.length - 1 ? 'Next' : 'Get Started'} onPress={next} testID="cta-start" />
           <TouchableOpacity onPress={() => router.push('/(tabs)/events')} style={styles.browse} testID="browse-events">
             <Text style={styles.browseTxt}>Browse auditions first</Text>
-            <Ionicons name="arrow-forward" size={14} color={theme.textSecondary} />
+            <Ionicons name="arrow-forward" size={14} color={'rgba(255,255,255,0.75)'} />
           </TouchableOpacity>
         </View>
       </SafeAreaView>
@@ -131,21 +133,21 @@ export default function Welcome() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: theme.bg, width: '100%' },
+const styles = themed(() => ({
+  container: { flex: 1, backgroundColor: '#050505', width: '100%' },
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 24, paddingTop: 8 },
   logo: { width: 120, height: 52 },
-  skip: { color: theme.white, fontSize: 14, fontWeight: '600' },
+  skip: { color: theme.onImage, fontSize: 14, fontWeight: '600' },
   slide: { flex: 1, justifyContent: 'flex-end', paddingHorizontal: 28, paddingBottom: 18 },
-  iconWrap: { width: 84, height: 84, borderRadius: 28, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: theme.borderGold, marginBottom: 26 },
-  eyebrow: { color: theme.gold, fontSize: 11, letterSpacing: 4, fontWeight: '700', marginBottom: 14 },
-  h1: { color: theme.white, fontSize: 40, lineHeight: 48, fontFamily: fonts.display },
-  h1Gold: { color: theme.gold, fontFamily: fonts.displayItalic },
-  sub: { color: theme.textSecondary, fontSize: 15, marginTop: 16, lineHeight: 22 },
+  iconWrap: { width: 84, height: 84, borderRadius: 28, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(212,175,55,0.35)', marginBottom: 26 },
+  eyebrow: { color: theme.goldOnImage, fontSize: 11, letterSpacing: 4, fontWeight: '700', marginBottom: 14 },
+  h1: { color: theme.onImage, fontSize: 40, lineHeight: 48, fontFamily: fonts.display },
+  h1Gold: { color: theme.goldOnImage, fontFamily: fonts.displayItalic },
+  sub: { color: 'rgba(255,255,255,0.75)', fontSize: 15, marginTop: 16, lineHeight: 22 },
   bottom: { paddingHorizontal: 24, paddingBottom: 16, gap: 14 },
   dots: { flexDirection: 'row', gap: 6, paddingHorizontal: 4, marginBottom: 6 },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.2)' },
-  dotActive: { width: 26, backgroundColor: theme.gold },
+  dotActive: { width: 26, backgroundColor: theme.goldOnImage },
   browse: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 6 },
-  browseTxt: { color: theme.textSecondary, fontSize: 13, fontWeight: '500' },
-});
+  browseTxt: { color: 'rgba(255,255,255,0.75)', fontSize: 13, fontWeight: '500' },
+}));

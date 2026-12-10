@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { api } from '../src/api';
-import { theme, fonts } from '../src/theme';
+import { theme, fonts, themed } from '../src/theme';
 import Skeleton from '../src/components/Skeleton';
 import { tap } from '../src/utils/haptics';
 
@@ -100,13 +100,13 @@ export default function Notifications() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 6 },
   back: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: theme.border },
   h1: { color: theme.white, fontSize: 22, fontFamily: fonts.display },
   markAll: { color: theme.gold, fontSize: 12, fontWeight: '700' },
   card: { flexDirection: 'row', gap: 12, padding: 14, borderRadius: 18, marginBottom: 10, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.cardBg },
-  cardUnread: { borderColor: theme.borderGold, backgroundColor: '#100E08' },
+  cardUnread: { borderColor: theme.borderGold, backgroundColor: theme.raisedGold },
   icon: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(212,175,55,0.12)' },
   title: { color: theme.white, fontSize: 14, fontWeight: '700', flexShrink: 1 },
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: theme.gold },
@@ -116,4 +116,4 @@ const styles = StyleSheet.create({
   emptyIcon: { width: 70, height: 70, borderRadius: 35, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(212,175,55,0.1)', borderWidth: 1, borderColor: theme.borderGold },
   emptyTitle: { color: theme.white, fontSize: 20, fontFamily: fonts.display, marginTop: 6 },
   emptyTxt: { color: theme.textMuted, fontSize: 13, textAlign: 'center', lineHeight: 19 },
-});
+}));

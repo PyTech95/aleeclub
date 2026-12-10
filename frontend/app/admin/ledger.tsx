@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, TouchableOpacity, TextInput } from 'react-nativ
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
 import { api } from '../../src/api';
-import { theme } from '../../src/theme';
+import { theme, themed, fg } from '../../src/theme';
 import { exportToCsv } from '../../src/utils/csv';
 import {
   AdminScreen, Card, Field, Chips, Btn, Pill, KpiRow, Kpi, Sheet, Empty, IconBtn,
@@ -14,7 +14,7 @@ type Kind = 'income' | 'expense' | 'refund';
 const TYPES = ['all', 'income', 'expense', 'refund'] as const;
 const METHODS = ['cash', 'upi', 'bank', 'cheque', 'card', 'razorpay', 'other'] as const;
 const PERIODS = ['this_month', 'last_month', 'this_year', 'all_time'] as const;
-const TYPE_COLOR: Record<string, string> = { income: theme.success, expense: theme.danger, refund: '#F59E0B' };
+const TYPE_COLOR: Record<string, string> = { get income() { return theme.success; }, get expense() { return theme.danger; }, refund: '#F59E0B' };
 
 function periodRange(p: string): { frm?: string; to?: string } {
   const d = new Date();
@@ -215,8 +215,8 @@ export default function Ledger() {
   );
 }
 
-const styles = StyleSheet.create({
-  search: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: theme.border, borderRadius: 12, paddingHorizontal: 12, backgroundColor: 'rgba(255,255,255,0.03)' },
+const styles = themed(() => ({
+  search: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: theme.border, borderRadius: 12, paddingHorizontal: 12, backgroundColor: fg(0.03) },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 20, marginBottom: 8, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.cardBg },
   typeDot: { width: 8, height: 36, borderRadius: 4 },
   party: { color: theme.white, fontSize: 15, fontWeight: '600', marginBottom: 2 },
@@ -224,11 +224,11 @@ const styles = StyleSheet.create({
   amt: { fontSize: 16, fontWeight: '800' },
   catRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 },
   catName: { color: theme.textSecondary, fontSize: 12, width: 120 },
-  barBg: { flex: 1, height: 8, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.06)', overflow: 'hidden' },
+  barBg: { flex: 1, height: 8, borderRadius: 4, backgroundColor: fg(0.06), overflow: 'hidden' },
   bar: { height: '100%', borderRadius: 4 },
   catAmt: { color: theme.white, fontSize: 12, fontWeight: '700', width: 80, textAlign: 'right' },
   lbl: { color: theme.textSecondary, fontSize: 11, letterSpacing: 1.2, fontWeight: '700', marginBottom: 6 },
   kv: { flexDirection: 'row', gap: 10, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: theme.border },
   k: { color: theme.textMuted, fontSize: 12, width: 120 },
   v: { color: theme.white, fontSize: 13, flex: 1 },
-});
+}));

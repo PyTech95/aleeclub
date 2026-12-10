@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image } from 'rea
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { theme } from '../../src/theme';
+import { theme, themed, fg } from '../../src/theme';
 import { logoB64 } from '../../src/logoImage';
 import { useSupportEmail } from '../../src/hooks/useSupportEmail';
 
@@ -210,9 +210,9 @@ function Bullet({ children }: any) {
 }
 function B({ children }: any) { return <Text style={styles.bold}>{children}</Text>; }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 20 },
-  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.06)', alignItems: 'center', justifyContent: 'center' },
+  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: fg(0.06), alignItems: 'center', justifyContent: 'center' },
   logo: { width: 110, height: 44 },
   eyebrow: { color: theme.gold, fontSize: 10, letterSpacing: 3, fontWeight: '700' },
   h1: { color: theme.white, fontSize: 32, fontFamily: 'PlayfairDisplay_600SemiBold', marginTop: 6 },
@@ -224,4 +224,4 @@ const styles = StyleSheet.create({
   bulletTxt: { flex: 1, color: theme.textSecondary, fontSize: 14, lineHeight: 21 },
   bold: { color: theme.white, fontWeight: '700' },
   footer: { color: theme.textMuted, fontSize: 11, textAlign: 'center', marginTop: 36, letterSpacing: 1 },
-});
+}));

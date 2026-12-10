@@ -6,7 +6,7 @@
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "aleeclub",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "primaryColor": "#D4AF37",
     "description": "Apply for Alee Club pageants and auditions — Miss & Mr Teen India, Kids and Mrs India — track your application and get your certificate.",

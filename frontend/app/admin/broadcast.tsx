@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { api } from '../../src/api';
-import { theme } from '../../src/theme';
+import { theme, themed } from '../../src/theme';
 import { AdminScreen, Card, Field, Chips, Btn, Pill, Empty, notify, confirmAsk, errMsg, adminStyles as a } from '../../src/admin/ui';
 
 const AUDIENCES = ['all', 'participants', 'paid', 'shortlisted', 'selected', 'event'] as const;
@@ -76,6 +76,6 @@ export default function Broadcast() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   lbl: { color: theme.textSecondary, fontSize: 11, letterSpacing: 1.2, fontWeight: '700', marginBottom: 6 },
-});
+}));

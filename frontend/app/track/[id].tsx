@@ -7,7 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import { api } from '../../src/api';
-import { theme } from '../../src/theme';
+import { theme, themed, fg } from '../../src/theme';
 import GoldButton from '../../src/components/GoldButton';
 import { useAppConfig } from '../../src/hooks/useAppConfig';
 
@@ -277,14 +277,14 @@ function DetailRow({ icon, label, value }: any) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 20 },
-  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.06)', alignItems: 'center', justifyContent: 'center' },
+  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: fg(0.06), alignItems: 'center', justifyContent: 'center' },
   eyebrow: { color: theme.gold, fontSize: 10, letterSpacing: 3, fontWeight: '700' },
   h1: { color: theme.white, fontSize: 26, fontFamily: 'PlayfairDisplay_600SemiBold', marginTop: 2 },
 
   stepRow: { flexDirection: 'row', paddingHorizontal: 24, gap: 14 },
-  stepDot: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#1A1A1A', borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)', alignItems: 'center', justifyContent: 'center' },
+  stepDot: { width: 32, height: 32, borderRadius: 16, backgroundColor: theme.raised, borderWidth: 1, borderColor: fg(0.15), alignItems: 'center', justifyContent: 'center' },
   stepDotDone: { backgroundColor: theme.gold, borderColor: theme.gold },
   stepDotActive: { borderColor: theme.gold, borderWidth: 2 },
   stepBody: { flex: 1, gap: 6 },
@@ -318,7 +318,7 @@ const styles = StyleSheet.create({
   otpTitle: { color: theme.white, fontSize: 24, fontFamily: 'PlayfairDisplay_600SemiBold' },
   otpSub: { color: theme.gold, fontSize: 13, letterSpacing: 1, marginTop: 4, marginBottom: 20 },
   label: { color: theme.textSecondary, fontSize: 11, letterSpacing: 1.5, fontWeight: '600', textTransform: 'uppercase', marginBottom: 6 },
-  otpInput: { backgroundColor: 'rgba(255,255,255,0.04)', borderWidth: 1, borderColor: theme.border, borderRadius: 12, padding: 14, color: theme.white, fontSize: 22, letterSpacing: 8, textAlign: 'center' },
+  otpInput: { backgroundColor: fg(0.04), borderWidth: 1, borderColor: theme.border, borderRadius: 12, padding: 14, color: theme.white, fontSize: 22, letterSpacing: 8, textAlign: 'center' },
   otpHint: { color: theme.gold, fontSize: 12, marginTop: 8, textAlign: 'center', letterSpacing: 1 },
   resend: { color: theme.gold, fontSize: 13, letterSpacing: 1, fontWeight: '600' },
-});
+}));

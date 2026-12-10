@@ -8,7 +8,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../src/context/AuthContext';
 import GoldButton from '../../src/components/GoldButton';
 import LuxInput from '../../src/components/LuxInput';
-import { theme } from '../../src/theme';
+import { theme, themed, fg } from '../../src/theme';
 
 export default function Register() {
   const router = useRouter();
@@ -65,10 +65,10 @@ export default function Register() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   safe: { flex: 1, backgroundColor: theme.bg },
   scroll: { padding: 28, paddingTop: 8, flexGrow: 1 },
-  back: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.06)', alignItems: 'center', justifyContent: 'center', marginBottom: 24 },
+  back: { width: 40, height: 40, borderRadius: 20, backgroundColor: fg(0.06), alignItems: 'center', justifyContent: 'center', marginBottom: 24 },
   eyebrow: { color: theme.gold, fontSize: 11, letterSpacing: 4, fontWeight: '600' },
   h1: { color: theme.white, fontSize: 40, lineHeight: 44, fontFamily: 'PlayfairDisplay_600SemiBold', marginTop: 8, marginBottom: 8 },
   sub: { color: theme.textSecondary, fontSize: 14, marginBottom: 28 },
@@ -76,4 +76,4 @@ const styles = StyleSheet.create({
   err: { color: theme.danger, fontSize: 13, marginTop: 4 },
   small: { color: theme.textSecondary, fontSize: 13 },
   link: { color: theme.gold, fontSize: 14, fontWeight: '600', marginTop: 4, letterSpacing: 1 },
-});
+}));

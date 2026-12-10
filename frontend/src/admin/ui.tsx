@@ -7,7 +7,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { theme, font } from '../theme';
+import { theme, font, themed, fg } from '../theme';
+import { ThemeIconButton } from '../components/ThemeToggle';
 
 export const money = (paise?: number, opts: { sign?: boolean } = {}) => {
   const v = Math.round((paise || 0) / 100);
@@ -66,6 +67,8 @@ export function AdminScreen({ eyebrow = 'ADMIN', title, right, children, onRefre
             <Text style={s.h1} numberOfLines={1}>{title}</Text>
           </View>
           {right}
+          {/* Light / dark switch, where the header has room for it (always on the Overview screen) */}
+          {!right ? <ThemeIconButton /> : null}
         </View>
       </SafeAreaView>
       <ScrollView
@@ -150,7 +153,7 @@ export function Toggle({ label, value, onChange, hint }: { label: string; value:
         <Text style={s.toggleLabel}>{label}</Text>
         {hint ? <Text style={s.hint}>{hint}</Text> : null}
       </View>
-      <Switch value={value} onValueChange={onChange} trackColor={{ true: theme.gold, false: '#333' }} thumbColor="#fff" />
+      <Switch value={value} onValueChange={onChange} trackColor={{ true: theme.gold, false: fg(0.2) }} thumbColor="#fff" />
     </View>
   );
 }
@@ -223,19 +226,19 @@ export function Sheet({ visible, onClose, title, children }: { visible: boolean;
   );
 }
 
-export const adminStyles = StyleSheet.create({
+export const adminStyles = themed(() => ({
   pad: { paddingHorizontal: 20 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   muted: { color: theme.textMuted, fontSize: 12 },
   body: { color: theme.textSecondary, fontSize: 13, lineHeight: 19 },
   strong: { color: theme.white, fontSize: 15, fontWeight: '600' },
   sec: { color: theme.white, fontSize: 18, fontFamily: font.heading, marginHorizontal: 20, marginTop: 22, marginBottom: 10 },
-});
+}));
 
-const s = StyleSheet.create({
+const s = themed(() => ({
   max: Platform.OS === 'web' ? { width: '100%', maxWidth: 1180, alignSelf: 'center' } : {},
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 20 },
-  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.06)', alignItems: 'center', justifyContent: 'center' },
+  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: fg(0.06), alignItems: 'center', justifyContent: 'center' },
   eyebrow: { color: theme.gold, fontSize: 10, letterSpacing: 3, fontWeight: '700' },
   h1: { color: theme.white, fontSize: 28, fontFamily: font.heading, marginTop: 2 },
   iconBtn: { height: 40, minWidth: 40, paddingHorizontal: 10, borderRadius: 20, borderWidth: 1, borderColor: theme.borderGold, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6 },
@@ -250,7 +253,7 @@ const s = StyleSheet.create({
   kpiVal: { fontSize: 22, fontWeight: '800' },
   kpiHint: { color: theme.textMuted, fontSize: 11 },
   label: { color: theme.textSecondary, fontSize: 11, letterSpacing: 1.2, fontWeight: '700', marginBottom: 6 },
-  input: { borderWidth: 1, borderColor: theme.border, backgroundColor: 'rgba(255,255,255,0.03)', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, color: theme.white, fontSize: 15 },
+  input: { borderWidth: 1, borderColor: theme.border, backgroundColor: fg(0.03), borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, color: theme.white, fontSize: 15 },
   hint: { color: theme.textMuted, fontSize: 11, marginTop: 5, lineHeight: 16 },
   toggleRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
   toggleLabel: { color: theme.white, fontSize: 15 },
@@ -264,7 +267,7 @@ const s = StyleSheet.create({
   pill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, borderWidth: 1, alignSelf: 'flex-start' },
   pillTxt: { fontSize: 9, letterSpacing: 1, fontWeight: '700' },
   sheetBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-end', alignItems: 'center' },
-  sheet: { width: '100%', maxWidth: 640, maxHeight: '92%', backgroundColor: '#0D0D0E', borderTopLeftRadius: 22, borderTopRightRadius: 22, borderWidth: 1, borderColor: theme.borderGold, padding: 20 },
+  sheet: { width: '100%', maxWidth: 640, maxHeight: '92%', backgroundColor: theme.bgPaper, borderTopLeftRadius: 22, borderTopRightRadius: 22, borderWidth: 1, borderColor: theme.borderGold, padding: 20 },
   sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 },
   sheetTitle: { color: theme.white, fontSize: 20, fontFamily: font.heading },
-});
+}));

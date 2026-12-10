@@ -6,7 +6,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { api } from '../../src/api';
 import { useAuth } from '../../src/context/AuthContext';
-import { theme } from '../../src/theme';
+import { theme, themed, fg } from '../../src/theme';
+import { ThemeIconButton } from '../../src/components/ThemeToggle';
 import { ADMIN_NAV } from '../../src/admin/nav';
 import { Kpi, KpiRow, money } from '../../src/admin/ui';
 
@@ -33,6 +34,7 @@ export default function AdminHome() {
             <Text style={styles.eyebrow}>ADMIN CONSOLE</Text>
             <Text style={styles.h1}>Overview</Text>
           </View>
+          <ThemeIconButton style={{ marginRight: 10 }} />
           <TouchableOpacity onPress={async () => { await logout(); router.replace('/'); }} style={styles.iconBtn} testID="admin-logout">
             <Ionicons name="log-out-outline" size={20} color={theme.white} />
           </TouchableOpacity>
@@ -120,11 +122,11 @@ function ActionCard({ icon, title, sub, onPress, testID }: any) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   header: { flexDirection: 'row', alignItems: 'center', padding: 24 },
   eyebrow: { color: theme.gold, fontSize: 11, letterSpacing: 4, fontWeight: '700' },
   h1: { color: theme.white, fontSize: 34, fontFamily: 'PlayfairDisplay_600SemiBold', marginTop: 4 },
-  iconBtn: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: theme.border, backgroundColor: 'rgba(255,255,255,0.04)' },
+  iconBtn: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: theme.border, backgroundColor: fg(0.04) },
   heroCard: { marginHorizontal: 24, borderRadius: 20, padding: 24, borderWidth: 1, borderColor: theme.borderGold, overflow: 'hidden' },
   heroEyebrow: { color: theme.gold, fontSize: 10, letterSpacing: 3, fontWeight: '700' },
   heroAmt: { color: theme.white, fontSize: 44, fontWeight: '800', marginTop: 6 },
@@ -137,7 +139,7 @@ const styles = StyleSheet.create({
   funnel: { padding: 24, gap: 10 },
   funnelRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   funnelLabel: { color: theme.textSecondary, fontSize: 10, letterSpacing: 1.5, width: 100, fontWeight: '600' },
-  funnelBarBg: { flex: 1, height: 8, backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 4, overflow: 'hidden' },
+  funnelBarBg: { flex: 1, height: 8, backgroundColor: fg(0.06), borderRadius: 4, overflow: 'hidden' },
   funnelBar: { height: '100%', backgroundColor: theme.gold },
   funnelVal: { color: theme.white, fontSize: 13, fontFamily: 'PlayfairDisplay_600SemiBold', width: 30, textAlign: 'right' },
   actions: { padding: 24, paddingTop: 10, gap: 10 },
@@ -145,4 +147,4 @@ const styles = StyleSheet.create({
   actionIcon: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(212,175,55,0.12)' },
   actionTxt: { color: theme.white, fontSize: 15, fontFamily: 'PlayfairDisplay_600SemiBold' },
   actionSub: { color: theme.textMuted, fontSize: 11, marginTop: 3 },
-});
+}));

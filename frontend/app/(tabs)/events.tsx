@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { api } from '../../src/api';
-import { theme, fonts, categoryMeta } from '../../src/theme';
+import { theme, fonts, categoryMeta, themed, fg } from '../../src/theme';
 import EventCard from '../../src/components/EventCard';
 import Skeleton from '../../src/components/Skeleton';
 import { tap } from '../../src/utils/haptics';
@@ -121,15 +121,15 @@ export default function Events() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   header: { paddingHorizontal: 24, paddingTop: 12 },
   eyebrow: { color: theme.gold, fontSize: 11, letterSpacing: 4, fontWeight: '700' },
   h1: { color: theme.white, fontSize: 32, fontFamily: fonts.display, marginTop: 4 },
   searchRow: { paddingHorizontal: 24, marginTop: 16 },
-  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: theme.border, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12 },
+  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: fg(0.05), borderWidth: 1, borderColor: theme.border, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12 },
   searchInput: { flex: 1, color: theme.white, fontSize: 14 },
   chips: { paddingHorizontal: 24, gap: 8, paddingTop: 14, paddingBottom: 8 },
-  chip: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: theme.border, backgroundColor: 'rgba(255,255,255,0.03)' },
+  chip: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: theme.border, backgroundColor: fg(0.03) },
   chipActive: { borderColor: theme.gold, backgroundColor: 'rgba(212,175,55,0.12)' },
   chipTxt: { color: theme.textSecondary, fontSize: 12, fontWeight: '500' },
   chipTxtActive: { color: theme.gold, fontWeight: '700' },
@@ -143,4 +143,4 @@ const styles = StyleSheet.create({
   emptyTxt: { color: theme.textMuted, fontSize: 13, textAlign: 'center', lineHeight: 19 },
   clearBtn: { marginTop: 8, paddingHorizontal: 18, paddingVertical: 9, borderRadius: 999, borderWidth: 1, borderColor: theme.borderGold },
   clearTxt: { color: theme.gold, fontSize: 12, fontWeight: '700' },
-});
+}));

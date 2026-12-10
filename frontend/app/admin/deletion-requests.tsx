@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { api } from '../../src/api';
-import { theme } from '../../src/theme';
+import { theme, themed, fg } from '../../src/theme';
 
 export default function AdminDeletionRequests() {
   const router = useRouter();
@@ -73,9 +73,9 @@ export default function AdminDeletionRequests() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 20 },
-  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.06)', alignItems: 'center', justifyContent: 'center' },
+  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: fg(0.06), alignItems: 'center', justifyContent: 'center' },
   h1: { color: theme.white, fontSize: 26, fontFamily: 'PlayfairDisplay_600SemiBold' },
   note: { color: theme.textSecondary, fontSize: 12, marginBottom: 14, lineHeight: 17 },
   empty: { color: theme.textMuted, textAlign: 'center', marginTop: 40 },
@@ -85,4 +85,4 @@ const styles = StyleSheet.create({
   doneTxt: { color: theme.success, fontSize: 12, marginTop: 10, fontWeight: '600' },
   btn: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10, alignSelf: 'flex-start' },
   btnTxt: { color: theme.danger, fontSize: 13, fontWeight: '600' },
-});
+}));

@@ -1,7 +1,7 @@
 import React from 'react';
 import { TouchableOpacity, Text, StyleSheet, ActivityIndicator, ViewStyle, StyleProp } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { theme, shadow } from '../theme';
+import { theme, shadow, themed } from '../theme';
 
 type Props = {
   title: string;
@@ -61,7 +61,7 @@ export default function GoldButton({ title, onPress, loading, disabled, variant 
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   wrap: {
     borderRadius: 999,
     overflow: 'hidden',
@@ -91,4 +91,4 @@ const styles = StyleSheet.create({
   txtSecondary: { color: theme.gold, fontSize: 16, fontWeight: '600', letterSpacing: 0.5 },
   ghost: { paddingVertical: 10, paddingHorizontal: 12 },
   ghostTxt: { color: theme.gold, fontSize: 14, fontWeight: '500' },
-});
+}));
