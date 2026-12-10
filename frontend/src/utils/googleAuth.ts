@@ -5,7 +5,9 @@ import { api, setToken } from '../api';
 let configured = false;
 
 export function configureGoogleSignIn() {
-  if (configured) return;
+  // The native SDK is not available on web (web uses Google Identity Services below)
+  if (configured || Platform.OS === 'web') return;
+  if (!process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID) return;
 
   GoogleSignin.configure({
     webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID!,
@@ -48,13 +50,21 @@ export async function signInWithGoogle() {
   // WEB
   // ============================
   if (Platform.OS === 'web') {
+    const clientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
+    if (!clientId) throw new Error('Google sign-in is not configured for the web app.');
     await loadGoogleScript();
 
-    return new Promise(async (resolve, reject) => {
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const done = (fn: () => void) => { if (!settled) { settled = true; clearTimeout(timer); fn(); } };
+      // If Google never shows the prompt or the user closes it, stop waiting
+      const timer = setTimeout(() => done(() => resolve(null)), 120000);
+
       window.google.accounts.id.initialize({
-        client_id: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
+        client_id: clientId,
 
         callback: async (response: any) => {
+          if (settled) return;
           try {
             const { data } = await api.post('/auth/google', {
               credential: response.credential,
@@ -62,14 +72,24 @@ export async function signInWithGoogle() {
 
             await setToken(data.token);
 
-            resolve(data);
+            done(() => resolve(data));
           } catch (err) {
-            reject(err);
+            done(() => reject(err));
           }
         },
       });
 
-      window.google.accounts.id.prompt();
+      window.google.accounts.id.prompt((n: any) => {
+        const notShown = typeof n?.isNotDisplayed === 'function' && n.isNotDisplayed();
+        const skipped = typeof n?.isSkippedMoment === 'function' && n.isSkippedMoment();
+        const dismissed = typeof n?.isDismissedMoment === 'function' && n.isDismissedMoment()
+          && n.getDismissedReason?.() !== 'credential_returned';
+        if (notShown) {
+          done(() => reject(new Error('Google sign-in could not open. Allow third-party sign-in in your browser or use email.')));
+        } else if (skipped || dismissed) {
+          done(() => resolve(null));
+        }
+      });
     });
   }
 
