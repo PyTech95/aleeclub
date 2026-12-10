@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { theme, fonts } from '../theme';
+import { theme, fonts, themed } from '../theme';
 
 export default function SectionHeader({ eyebrow, title, action, onAction }: { eyebrow?: string; title: string; action?: string; onAction?: () => void }) {
   return (
@@ -20,10 +20,10 @@ export default function SectionHeader({ eyebrow, title, action, onAction }: { ey
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   row: { flexDirection: 'row', alignItems: 'flex-end', marginBottom: 14 },
   eyebrow: { color: theme.gold, fontSize: 10, letterSpacing: 3, fontWeight: '700', marginBottom: 4 },
   title: { color: theme.white, fontSize: 22, fontFamily: fonts.display },
   action: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingBottom: 4 },
   actionTxt: { color: theme.gold, fontSize: 12, fontWeight: '600' },
-});
+}));

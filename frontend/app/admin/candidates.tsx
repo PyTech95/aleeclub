@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { api } from '../../src/api';
-import { theme } from '../../src/theme';
+import { theme, themed, fg } from '../../src/theme';
 import { exportToCsv } from '../../src/utils/csv';
 
 const FILTERS = [
@@ -144,9 +144,9 @@ function Stat({ label, value }: any) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 20 },
-  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.06)', alignItems: 'center', justifyContent: 'center' },
+  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: fg(0.06), alignItems: 'center', justifyContent: 'center' },
   iconBtn: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: theme.borderGold, alignItems: 'center', justifyContent: 'center' },
   eyebrow: { color: theme.gold, fontSize: 10, letterSpacing: 3, fontWeight: '700' },
   h1: { color: theme.white, fontSize: 28, fontFamily: 'PlayfairDisplay_600SemiBold', marginTop: 2 },
@@ -154,7 +154,7 @@ const styles = StyleSheet.create({
   statBox: { flex: 1, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.cardBg },
   statVal: { color: theme.white, fontSize: 18, fontWeight: '800' },
   statLabel: { color: theme.textMuted, fontSize: 10, letterSpacing: 1.5, fontWeight: '600', marginTop: 3 },
-  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 20, marginBottom: 12, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: theme.border, backgroundColor: 'rgba(255,255,255,0.04)' },
+  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 20, marginBottom: 12, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: theme.border, backgroundColor: fg(0.04) },
   searchInput: { flex: 1, color: theme.white, fontSize: 13 },
   chips: { paddingHorizontal: 20, gap: 8, paddingBottom: 8 },
   chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, borderWidth: 1, borderColor: theme.border },
@@ -173,4 +173,4 @@ const styles = StyleSheet.create({
   dateTxt: { color: theme.textMuted, fontSize: 10 },
   empty: { alignItems: 'center', marginTop: 60, gap: 10 },
   emptyTxt: { color: theme.textMuted, fontSize: 14 },
-});
+}));

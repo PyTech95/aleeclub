@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { theme } from '../theme';
+import { theme, themed, fg } from '../theme';
 
 const STEPS: { key: string; label: string }[] = [
   { key: 'applied', label: 'Applied' },
@@ -51,7 +51,7 @@ export default function StatusTimeline({ status, timeline }: { status: string; t
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   wrap: { paddingVertical: 8 },
   row: { flexDirection: 'row', alignItems: 'flex-start' },
   lineCol: { alignItems: 'center', width: 40 },
@@ -59,15 +59,15 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 14,
-    backgroundColor: '#1A1A1A',
+    backgroundColor: theme.raised,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.15)',
+    borderColor: fg(0.15),
     alignItems: 'center',
     justifyContent: 'center',
   },
   dotDone: { backgroundColor: theme.gold, borderColor: theme.gold, shadowColor: theme.gold, shadowOpacity: 0.6, shadowRadius: 8, elevation: 6 },
   dotActive: { borderColor: theme.gold, borderWidth: 2 },
-  line: { width: 2, flex: 1, minHeight: 36, backgroundColor: 'rgba(255,255,255,0.08)', marginVertical: 4 },
+  line: { width: 2, flex: 1, minHeight: 36, backgroundColor: fg(0.08), marginVertical: 4 },
   lineDone: { backgroundColor: theme.goldDark },
   content: { flex: 1, paddingBottom: 28, paddingTop: 3, marginLeft: 6 },
   label: { color: theme.textSecondary, fontSize: 15, fontWeight: '600' },
@@ -80,4 +80,4 @@ const styles = StyleSheet.create({
     borderRadius: 12, padding: 12, marginTop: 8,
   },
   rejectedTxt: { color: theme.danger, fontSize: 13 },
-});
+}));

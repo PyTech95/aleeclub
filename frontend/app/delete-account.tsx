@@ -8,7 +8,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { api } from '../src/api';
 import { useAuth } from '../src/context/AuthContext';
-import { theme } from '../src/theme';
+import { theme, themed, fg } from '../src/theme';
 import GoldButton from '../src/components/GoldButton';
 import LuxInput from '../src/components/LuxInput';
 import { useSupportEmail } from '../src/hooks/useSupportEmail';
@@ -115,9 +115,9 @@ export default function DeleteAccountPage() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   header: { padding: 20 },
-  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.06)', alignItems: 'center', justifyContent: 'center' },
+  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: fg(0.06), alignItems: 'center', justifyContent: 'center' },
   scroll: { padding: 24, paddingBottom: 80 },
   eyebrow: { color: theme.gold, fontSize: 11, letterSpacing: 4, fontWeight: '700' },
   h1: { color: theme.white, fontSize: 32, fontFamily: 'PlayfairDisplay_600SemiBold', marginTop: 8, marginBottom: 12 },
@@ -129,4 +129,4 @@ const styles = StyleSheet.create({
   link: { color: theme.gold, fontSize: 13, fontWeight: '600' },
   doneCard: { marginTop: 24, padding: 18, borderRadius: 18, borderWidth: 1, borderColor: theme.success, flexDirection: 'row', gap: 10, alignItems: 'center' },
   doneTxt: { color: theme.white, fontSize: 14, flex: 1 },
-});
+}));

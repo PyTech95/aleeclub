@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, Linking, P
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { theme } from '../src/theme';
+import { theme, themed, fg } from '../src/theme';
 import { logoB64 } from '../src/logoImage';
 import { useSupportEmail } from '../src/hooks/useSupportEmail';
 
@@ -413,9 +413,9 @@ function ALink({ children, onPress }: any) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 20 },
-  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.06)', alignItems: 'center', justifyContent: 'center' },
+  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: fg(0.06), alignItems: 'center', justifyContent: 'center' },
   logo: { width: 110, height: 44 },
   scroll: { paddingBottom: 80 },
   content: { width: '100%', paddingHorizontal: 24 },
@@ -441,4 +441,4 @@ const styles = StyleSheet.create({
   signoff: { marginTop: 40, padding: 22, borderRadius: 16, borderWidth: 1, borderColor: theme.borderGold, backgroundColor: 'rgba(212,175,55,0.06)' },
   signoffTxt: { color: theme.white, fontSize: 13, lineHeight: 22, fontStyle: 'italic', textAlign: 'center' },
   footer: { color: theme.textMuted, fontSize: 11, textAlign: 'center', marginTop: 32, letterSpacing: 1 },
-});
+}));

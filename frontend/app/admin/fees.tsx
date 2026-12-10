@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, TextInput } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
 import { api } from '../../src/api';
-import { theme } from '../../src/theme';
+import { theme, themed, fg } from '../../src/theme';
 import {
   AdminScreen, Card, Field, Chips, Btn, Pill, KpiRow, Kpi, Sheet, Empty,
   notify, errMsg, money, today, adminStyles as a,
@@ -151,9 +151,9 @@ export default function FeeCollection() {
   );
 }
 
-const styles = StyleSheet.create({
-  search: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: theme.border, borderRadius: 12, paddingHorizontal: 12, backgroundColor: 'rgba(255,255,255,0.03)' },
+const styles = themed(() => ({
+  search: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: theme.border, borderRadius: 12, paddingHorizontal: 12, backgroundColor: fg(0.03) },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 20, marginBottom: 8, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.cardBg },
   amt: { color: theme.white, fontSize: 16, fontWeight: '800' },
   lbl: { color: theme.textSecondary, fontSize: 11, letterSpacing: 1.2, fontWeight: '700', marginBottom: 6 },
-});
+}));

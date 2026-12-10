@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, LayoutAnimation, 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { theme, fonts } from '../src/theme';
+import { theme, fonts, themed } from '../src/theme';
 import { useSiteSettings } from '../src/hooks/useSiteSettings';
 import { useSupportEmail } from '../src/hooks/useSupportEmail';
 import { openUrl } from '../src/utils/share';
@@ -105,7 +105,7 @@ function Contact({ icon, color, label, sub, onPress, testID }: any) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 6 },
   back: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: theme.border },
   h1: { color: theme.white, fontSize: 22, fontFamily: fonts.display },
@@ -127,4 +127,4 @@ const styles = StyleSheet.create({
   links: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, marginTop: 34 },
   link: { color: theme.gold, fontSize: 12 },
   dot: { color: theme.textMuted },
-});
+}));

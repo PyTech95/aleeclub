@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { api } from '../../src/api';
-import { theme } from '../../src/theme';
+import { theme, themed, fg } from '../../src/theme';
 import GoldButton from '../../src/components/GoldButton';
 import { exportToCsv } from '../../src/utils/csv';
 
@@ -250,9 +250,9 @@ function Stat({ label, value }: any) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 20 },
-  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.06)', alignItems: 'center', justifyContent: 'center' },
+  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: fg(0.06), alignItems: 'center', justifyContent: 'center' },
   iconBtn: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: theme.borderGold, alignItems: 'center', justifyContent: 'center' },
   eyebrow: { color: theme.gold, fontSize: 10, letterSpacing: 3, fontWeight: '700' },
   h1: { color: theme.white, fontSize: 28, fontFamily: 'PlayfairDisplay_600SemiBold', marginTop: 2 },
@@ -260,7 +260,7 @@ const styles = StyleSheet.create({
   statBox: { flex: 1, padding: 10, borderRadius: 12, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.cardBg },
   statVal: { color: theme.white, fontSize: 18, fontWeight: '800' },
   statLabel: { color: theme.textMuted, fontSize: 9, letterSpacing: 1.2, fontWeight: '600', marginTop: 2 },
-  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 20, marginBottom: 12, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: theme.border, backgroundColor: 'rgba(255,255,255,0.04)' },
+  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 20, marginBottom: 12, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: theme.border, backgroundColor: fg(0.04) },
   searchInput: { flex: 1, color: theme.white, fontSize: 13 },
   chips: { paddingHorizontal: 20, gap: 8, paddingBottom: 8 },
   chip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, borderWidth: 1, borderColor: theme.border },
@@ -269,7 +269,7 @@ const styles = StyleSheet.create({
   chipTxtActive: { color: theme.gold, fontWeight: '700' },
   card: { flexDirection: 'row', gap: 12, alignItems: 'center', padding: 14, borderRadius: 16, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.cardBg, marginBottom: 10 },
   avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(212,175,55,0.12)', alignItems: 'center', justifyContent: 'center' },
-  avatarImg: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#222' },
+  avatarImg: { width: 44, height: 44, borderRadius: 22, backgroundColor: theme.raised },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   name: { color: theme.white, fontSize: 15, fontFamily: 'PlayfairDisplay_600SemiBold', flexShrink: 1 },
   meta: { color: theme.textSecondary, fontSize: 11, marginTop: 2 },
@@ -293,7 +293,7 @@ const styles = StyleSheet.create({
   applicant: { color: theme.white, fontSize: 16, fontFamily: 'PlayfairDisplay_600SemiBold' },
   applicantMeta: { color: theme.textMuted, fontSize: 11, marginTop: 4, marginBottom: 16 },
   label: { color: theme.textSecondary, fontSize: 11, letterSpacing: 1.5, fontWeight: '600', marginBottom: 6, textTransform: 'uppercase', marginTop: 10 },
-  input: { backgroundColor: 'rgba(255,255,255,0.04)', borderWidth: 1, borderColor: theme.border, borderRadius: 12, padding: 12, color: theme.white, fontSize: 14 },
+  input: { backgroundColor: fg(0.04), borderWidth: 1, borderColor: theme.border, borderRadius: 12, padding: 12, color: theme.white, fontSize: 14 },
   roleGrid: { flexDirection: 'row', gap: 8 },
   roleOpt: { flex: 1, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: theme.border, alignItems: 'center' },
   roleOptActive: { borderColor: theme.gold, backgroundColor: 'rgba(212,175,55,0.12)' },
@@ -305,4 +305,4 @@ const styles = StyleSheet.create({
   checkTxt: { color: theme.white, fontSize: 14 },
   deleteBtn: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, marginTop: 14, padding: 14, borderRadius: 12, borderWidth: 1, borderColor: theme.danger },
   deleteTxt: { color: theme.danger, fontSize: 13, fontWeight: '700', letterSpacing: 0.5 },
-});
+}));

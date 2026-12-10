@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { api } from '../../src/api';
-import { theme } from '../../src/theme';
+import { theme, themed, fg } from '../../src/theme';
 import GoldButton from '../../src/components/GoldButton';
 
 const STATUSES = ['applied', 'under_review', 'shortlisted', 'selected', 'rejected'];
@@ -126,9 +126,9 @@ export default function AdminApps() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 20 },
-  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.06)', alignItems: 'center', justifyContent: 'center' },
+  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: fg(0.06), alignItems: 'center', justifyContent: 'center' },
   eyebrow: { color: theme.gold, fontSize: 10, letterSpacing: 3, fontWeight: '700' },
   h1: { color: theme.white, fontSize: 28, fontFamily: 'PlayfairDisplay_600SemiBold', marginTop: 2 },
   chips: { paddingHorizontal: 20, gap: 8, paddingBottom: 12 },
@@ -155,5 +155,5 @@ const styles = StyleSheet.create({
   statusOptActive: { borderColor: theme.gold, backgroundColor: 'rgba(212,175,55,0.15)' },
   statusOptTxt: { color: theme.textSecondary, fontSize: 10, letterSpacing: 1, fontWeight: '600' },
   statusOptTxtActive: { color: theme.gold, fontWeight: '700' },
-  input: { backgroundColor: 'rgba(255,255,255,0.04)', borderWidth: 1, borderColor: theme.border, borderRadius: 12, padding: 12, color: theme.white, fontSize: 13 },
-});
+  input: { backgroundColor: fg(0.04), borderWidth: 1, borderColor: theme.border, borderRadius: 12, padding: 12, color: theme.white, fontSize: 13 },
+}));

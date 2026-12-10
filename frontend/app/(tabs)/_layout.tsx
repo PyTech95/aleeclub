@@ -3,7 +3,7 @@ import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { View, StyleSheet, Platform } from 'react-native';
 import { BlurView } from 'expo-blur';
-import { theme } from '../../src/theme';
+import { theme, themed, bgA, getThemeMode } from '../../src/theme';
 
 export default function TabsLayout() {
   return (
@@ -15,7 +15,7 @@ export default function TabsLayout() {
         tabBarLabelStyle: { fontSize: 10, letterSpacing: 1.5, fontWeight: '600', textTransform: 'uppercase' },
         tabBarStyle: {
           position: 'absolute',
-          backgroundColor: Platform.OS === 'web' ? 'rgba(5,5,5,0.92)' : 'transparent',
+          backgroundColor: Platform.OS === 'web' ? theme.tabBar : 'transparent',
           borderTopColor: theme.border,
           borderTopWidth: 1,
           height: 82,
@@ -23,8 +23,8 @@ export default function TabsLayout() {
           paddingBottom: 20,
         },
         tabBarBackground: Platform.OS === 'web' ? undefined : () => (
-          <BlurView tint="dark" intensity={60} style={StyleSheet.absoluteFill}>
-            <View style={{ flex: 1, backgroundColor: 'rgba(5,5,5,0.6)' }} />
+          <BlurView tint={getThemeMode() === 'dark' ? 'dark' : 'light'} intensity={60} style={StyleSheet.absoluteFill}>
+            <View style={{ flex: 1, backgroundColor: bgA(0.6) }} />
           </BlurView>
         ),
       }}
@@ -78,6 +78,6 @@ function TabIcon({ name, activeName, color, focused }: any) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   dot: { width: 4, height: 4, borderRadius: 2, backgroundColor: theme.gold, marginTop: 4, shadowColor: theme.gold, shadowOpacity: 0.8, shadowRadius: 4 },
-});
+}));

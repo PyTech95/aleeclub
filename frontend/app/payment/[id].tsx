@@ -5,7 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { api } from '../../src/api';
-import { theme } from '../../src/theme';
+import { theme, themed, fg } from '../../src/theme';
 import GoldButton from '../../src/components/GoldButton';
 import { openRazorpayCheckout } from '../../src/utils/razorpay';
 import OfflinePayOptions from '../../src/components/OfflinePayOptions';
@@ -138,9 +138,9 @@ function SumRow({ label, val, bold }: any) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 20 },
-  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.06)', alignItems: 'center', justifyContent: 'center' },
+  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: fg(0.06), alignItems: 'center', justifyContent: 'center' },
   h1: { color: theme.white, fontSize: 28, fontFamily: 'PlayfairDisplay_600SemiBold' },
   card: { borderRadius: 22, padding: 24, borderWidth: 1, borderColor: theme.borderGold, overflow: 'hidden', alignItems: 'center' },
   eyebrow: { color: theme.gold, fontSize: 10, letterSpacing: 3, fontWeight: '700' },
@@ -159,4 +159,4 @@ const styles = StyleSheet.create({
   successTitle: { color: theme.success, fontSize: 16, fontWeight: '700' },
   mockNote: { color: theme.gold, fontSize: 12, textAlign: 'center', marginVertical: 12, paddingHorizontal: 20, lineHeight: 18 },
   legal: { color: theme.textMuted, fontSize: 11, textAlign: 'center', marginTop: 20 },
-});
+}));

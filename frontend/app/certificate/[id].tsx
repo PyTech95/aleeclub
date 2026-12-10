@@ -7,7 +7,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import * as FileSystem from 'expo-file-system/legacy';
 import { api } from '../../src/api';
-import { theme } from '../../src/theme';
+import { theme, themed, fg } from '../../src/theme';
 import GoldButton from '../../src/components/GoldButton';
 
 export default function CertificateView() {
@@ -98,9 +98,9 @@ export default function CertificateView() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 20 },
-  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.06)', alignItems: 'center', justifyContent: 'center' },
+  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: fg(0.06), alignItems: 'center', justifyContent: 'center' },
   h1: { color: theme.white, fontSize: 28, fontFamily: 'PlayfairDisplay_600SemiBold' },
   locked: { alignItems: 'center', padding: 40, gap: 14 },
   lockTxt: { color: theme.textSecondary, fontSize: 14, textAlign: 'center', lineHeight: 20 },
@@ -118,4 +118,4 @@ const styles = StyleSheet.create({
   cVid: { color: theme.textMuted, fontSize: 8, letterSpacing: 2 },
   cVidVal: { color: theme.gold, fontSize: 11, letterSpacing: 2, fontWeight: '700', marginTop: 2 },
   legal: { color: theme.textMuted, fontSize: 11, textAlign: 'center', marginTop: 20 },
-});
+}));

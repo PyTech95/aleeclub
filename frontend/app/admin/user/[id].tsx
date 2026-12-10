@@ -7,7 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { api } from '../../../src/api';
-import { theme } from '../../../src/theme';
+import { theme, themed, fg } from '../../../src/theme';
 
 export default function AdminUserDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -229,9 +229,9 @@ function Row({ k, v }: any) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 20 },
-  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.06)', alignItems: 'center', justifyContent: 'center' },
+  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: fg(0.06), alignItems: 'center', justifyContent: 'center' },
   h1: { color: theme.white, fontSize: 24, fontFamily: 'PlayfairDisplay_600SemiBold' },
   heroCard: { marginHorizontal: 20, marginBottom: 16, padding: 22, borderRadius: 22, borderWidth: 1, borderColor: theme.borderGold, overflow: 'hidden', alignItems: 'center' },
   avatar: { width: 96, height: 96, borderRadius: 48, marginBottom: 12, borderWidth: 2, borderColor: theme.gold },
@@ -252,7 +252,7 @@ const styles = StyleSheet.create({
   section: { paddingHorizontal: 20, marginTop: 20 },
   secTitle: { color: theme.white, fontSize: 18, fontFamily: 'PlayfairDisplay_600SemiBold', marginBottom: 10 },
   bio: { color: theme.textSecondary, fontSize: 13, lineHeight: 20 },
-  portfolioImg: { width: 110, height: 140, borderRadius: 12, backgroundColor: '#111' },
+  portfolioImg: { width: 110, height: 140, borderRadius: 12, backgroundColor: theme.raised },
   empty: { color: theme.textMuted, fontSize: 12 },
   appCard: { padding: 14, borderRadius: 14, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.cardBg, marginBottom: 10 },
   appTitle: { color: theme.gold, fontSize: 14, fontWeight: '600' },
@@ -273,4 +273,4 @@ const styles = StyleSheet.create({
   kvRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: theme.border },
   kvK: { color: theme.textMuted, fontSize: 11, letterSpacing: 1, fontWeight: '600' },
   kvV: { color: theme.white, fontSize: 12, maxWidth: '60%' },
-});
+}));

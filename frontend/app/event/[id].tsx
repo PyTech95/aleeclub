@@ -5,7 +5,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { api } from '../../src/api';
-import { theme, fonts, categoryMeta, gradients } from '../../src/theme';
+import { theme, fonts, categoryMeta, gradients, themed, fg, bgA } from '../../src/theme';
 import { useAuth } from '../../src/context/AuthContext';
 import EventBanner from '../../src/components/EventBanner';
 import { formatDate, currentFee, daysUntil, isOpen } from '../../src/utils/eventInfo';
@@ -90,16 +90,16 @@ export default function EventDetail() {
           <EventBanner event={event} iconSize={150} />
           <SafeAreaView edges={['top']} style={styles.heroTop}>
             <TouchableOpacity onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)/events'))} style={styles.roundBtn} accessibilityLabel="Back">
-              <Ionicons name="chevron-back" size={22} color={theme.white} />
+              <Ionicons name="chevron-back" size={22} color={theme.onImage} />
             </TouchableOpacity>
             <TouchableOpacity onPress={() => { tap(); shareEvent(event); }} style={styles.roundBtn} accessibilityLabel="Share event" testID="share-event">
-              <Ionicons name="share-social-outline" size={19} color={theme.white} />
+              <Ionicons name="share-social-outline" size={19} color={theme.onImage} />
             </TouchableOpacity>
           </SafeAreaView>
           <View style={styles.heroContent}>
             <View style={styles.pillRow}>
               <View style={styles.catPill}>
-                <Ionicons name={meta.icon as any} size={11} color={theme.gold} />
+                <Ionicons name={meta.icon as any} size={11} color={theme.goldOnImage} />
                 <Text style={styles.catTxt}>{meta.label.toUpperCase()}</Text>
               </View>
               {!open && <View style={styles.closedPill}><Text style={styles.closedTxt}>CLOSED</Text></View>}
@@ -201,7 +201,7 @@ export default function EventDetail() {
 
       {/* Sticky apply bar */}
       <View style={styles.bar}>
-        <LinearGradient colors={['rgba(5,5,5,0)', 'rgba(5,5,5,0.96)', '#050505']} locations={[0, 0.3, 1]} style={StyleSheet.absoluteFill} pointerEvents="none" />
+        <LinearGradient colors={[bgA(0), bgA(0.96), theme.bg]} locations={[0, 0.3, 1]} style={StyleSheet.absoluteFill} pointerEvents="none" />
         <SafeAreaView edges={['bottom']} style={styles.barInner}>
           <View>
             <Text style={styles.barLabel}>{fee.earlyBird ? 'Early bird fee' : 'Entry fee'}</Text>
@@ -257,18 +257,18 @@ function CountBox({ n, label }: { n: number; label: string }) {
   );
 }
 
-const styles = StyleSheet.create({
-  hero: { height: 420 },
+const styles = themed(() => ({
+  hero: { height: 420, borderBottomLeftRadius: 28, borderBottomRightRadius: 28, overflow: 'hidden', marginBottom: 16 },
   heroTop: { position: 'absolute', top: 0, left: 0, right: 0, padding: 16, flexDirection: 'row', justifyContent: 'space-between' },
   roundBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)' },
   heroContent: { position: 'absolute', left: 24, right: 24, bottom: 18 },
   pillRow: { flexDirection: 'row', gap: 6 },
-  catPill: { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: 'rgba(0,0,0,0.55)', borderWidth: 1, borderColor: theme.borderGold },
-  catTxt: { color: theme.gold, fontSize: 10, fontWeight: '800', letterSpacing: 1.5 },
+  catPill: { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: 'rgba(0,0,0,0.55)', borderWidth: 1, borderColor: 'rgba(212,175,55,0.35)' },
+  catTxt: { color: theme.goldOnImage, fontSize: 10, fontWeight: '800', letterSpacing: 1.5 },
   closedPill: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: 'rgba(239,68,68,0.2)' },
   closedTxt: { color: '#FCA5A5', fontSize: 10, fontWeight: '800', letterSpacing: 1.5 },
-  title: { color: theme.white, fontSize: 32, lineHeight: 38, fontFamily: fonts.display, marginTop: 10 },
-  subtitle: { color: theme.textSecondary, fontSize: 14, marginTop: 6 },
+  title: { color: theme.onImage, fontSize: 32, lineHeight: 38, fontFamily: fonts.display, marginTop: 10 },
+  subtitle: { color: 'rgba(255,255,255,0.75)', fontSize: 14, marginTop: 6 },
   body: { paddingHorizontal: 24, paddingTop: 8 },
 
   facts: { flexDirection: 'row', borderRadius: 20, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.cardBg, paddingVertical: 14 },
@@ -280,7 +280,7 @@ const styles = StyleSheet.create({
   countCard: { marginTop: 14, borderRadius: 20, padding: 16, alignItems: 'center', borderWidth: 1, borderColor: theme.borderGold, backgroundColor: 'rgba(212,175,55,0.06)' },
   countLabel: { color: theme.gold, fontSize: 10, letterSpacing: 3, fontWeight: '700' },
   countRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 },
-  countBox: { width: 68, paddingVertical: 8, borderRadius: 14, alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.4)', borderWidth: 1, borderColor: theme.border },
+  countBox: { width: 68, paddingVertical: 8, borderRadius: 14, alignItems: 'center', backgroundColor: theme.raised, borderWidth: 1, borderColor: theme.border },
   countNum: { color: theme.white, fontSize: 26, fontWeight: '800' },
   countUnit: { color: theme.textMuted, fontSize: 10, fontWeight: '600', letterSpacing: 1 },
   colon: { color: theme.gold, fontSize: 22, fontWeight: '700' },
@@ -316,4 +316,4 @@ const styles = StyleSheet.create({
   applyBtn: { flex: 1, maxWidth: 240, borderRadius: 999, overflow: 'hidden' },
   applyGrad: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 15, paddingHorizontal: 18 },
   applyTxt: { color: '#000', fontSize: 15, fontWeight: '800' },
-});
+}));

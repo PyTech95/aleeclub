@@ -5,7 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import { api } from '../../src/api';
-import { theme } from '../../src/theme';
+import { theme, themed, fg } from '../../src/theme';
 import StatusTimeline from '../../src/components/StatusTimeline';
 import GoldButton from '../../src/components/GoldButton';
 
@@ -112,9 +112,9 @@ function Row({ label, val }: any) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 20 },
-  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.06)', alignItems: 'center', justifyContent: 'center' },
+  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: fg(0.06), alignItems: 'center', justifyContent: 'center' },
   eyebrow: { color: theme.gold, fontSize: 10, letterSpacing: 3, fontWeight: '700' },
   h1: { color: theme.white, fontSize: 22, fontFamily: 'PlayfairDisplay_600SemiBold', marginTop: 2 },
   scroll: { paddingBottom: 60 },
@@ -130,5 +130,5 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', marginTop: 12 },
   rowLabel: { color: theme.textMuted, fontSize: 11, letterSpacing: 1.5, fontWeight: '600', width: 100, textTransform: 'uppercase' },
   rowVal: { color: theme.white, fontSize: 13, flex: 1 },
-  photo: { width: 120, height: 160, borderRadius: 12, backgroundColor: '#111' },
-});
+  photo: { width: 120, height: 160, borderRadius: 12, backgroundColor: theme.raised },
+}));

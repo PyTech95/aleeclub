@@ -2,7 +2,7 @@ import React from 'react';
 import { View, Image, StyleSheet, StyleProp, ViewStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { categoryMeta, gradients } from '../theme';
+import { categoryMeta, gradients, themed } from '../theme';
 
 /**
  * Event banner photo with a dark fade for text on top.
@@ -28,6 +28,6 @@ export default function EventBanner({ event, style, fade = true, iconSize = 120 
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => ({
   ring: { position: 'absolute', borderWidth: 1, borderColor: 'rgba(212,175,55,0.14)' },
-});
+}));
