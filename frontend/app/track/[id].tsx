@@ -281,24 +281,24 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 20 },
   backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.06)', alignItems: 'center', justifyContent: 'center' },
   eyebrow: { color: theme.gold, fontSize: 10, letterSpacing: 3, fontWeight: '700' },
-  h1: { color: theme.white, fontSize: 26, fontFamily: 'Georgia', marginTop: 2 },
+  h1: { color: theme.white, fontSize: 26, fontFamily: 'PlayfairDisplay_600SemiBold', marginTop: 2 },
 
   stepRow: { flexDirection: 'row', paddingHorizontal: 24, gap: 14 },
   stepDot: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#1A1A1A', borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)', alignItems: 'center', justifyContent: 'center' },
   stepDotDone: { backgroundColor: theme.gold, borderColor: theme.gold },
   stepDotActive: { borderColor: theme.gold, borderWidth: 2 },
   stepBody: { flex: 1, gap: 6 },
-  stepTitle: { color: theme.white, fontSize: 17, fontFamily: 'Georgia' },
+  stepTitle: { color: theme.white, fontSize: 17, fontFamily: 'PlayfairDisplay_600SemiBold' },
   stepSub: { color: theme.textSecondary, fontSize: 12, marginBottom: 8 },
   arrowWrap: { alignItems: 'center', marginVertical: 6, marginLeft: 24 - 16, width: 32 },
 
   regCard: { padding: 14, borderRadius: 14, borderWidth: 1, borderColor: theme.borderGold, backgroundColor: 'rgba(212,175,55,0.06)' },
   regLabel: { color: theme.gold, fontSize: 9, letterSpacing: 2, fontWeight: '700' },
-  regNum: { color: theme.white, fontSize: 22, fontFamily: 'Georgia', letterSpacing: 2, marginTop: 4 },
+  regNum: { color: theme.white, fontSize: 22, fontWeight: '800', letterSpacing: 2, marginTop: 4 },
 
   entryBox: { padding: 18, borderRadius: 16, borderWidth: 2, borderColor: theme.gold, alignItems: 'center', overflow: 'hidden', marginVertical: 6 },
   entryLabel: { color: theme.gold, fontSize: 10, letterSpacing: 3, fontWeight: '700' },
-  entryCode: { color: theme.white, fontSize: 32, fontFamily: 'Georgia', letterSpacing: 4, marginTop: 4 },
+  entryCode: { color: theme.white, fontSize: 30, fontWeight: '800', letterSpacing: 4, marginTop: 4 },
 
   detailCard: { padding: 12, borderRadius: 14, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.cardBg },
   detRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 },
@@ -311,11 +311,11 @@ const styles = StyleSheet.create({
   verifiedTxt: { color: theme.success, fontSize: 11, fontWeight: '700', letterSpacing: 1 },
 
   modalHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, borderBottomWidth: 1, borderBottomColor: theme.border },
-  modalTitle: { color: theme.white, fontSize: 20, fontFamily: 'Georgia' },
+  modalTitle: { color: theme.white, fontSize: 20, fontFamily: 'PlayfairDisplay_600SemiBold' },
 
   otpWrap: { flex: 1, backgroundColor: 'rgba(0,0,0,0.8)', alignItems: 'center', justifyContent: 'center', padding: 20 },
   otpModal: { backgroundColor: theme.bg, borderRadius: 20, padding: 24, width: '100%', maxWidth: 380, borderWidth: 1, borderColor: theme.borderGold },
-  otpTitle: { color: theme.white, fontSize: 24, fontFamily: 'Georgia' },
+  otpTitle: { color: theme.white, fontSize: 24, fontFamily: 'PlayfairDisplay_600SemiBold' },
   otpSub: { color: theme.gold, fontSize: 13, letterSpacing: 1, marginTop: 4, marginBottom: 20 },
   label: { color: theme.textSecondary, fontSize: 11, letterSpacing: 1.5, fontWeight: '600', textTransform: 'uppercase', marginBottom: 6 },
   otpInput: { backgroundColor: 'rgba(255,255,255,0.04)', borderWidth: 1, borderColor: theme.border, borderRadius: 12, padding: 14, color: theme.white, fontSize: 22, letterSpacing: 8, textAlign: 'center' },

@@ -70,7 +70,7 @@ const styles = StyleSheet.create({
   scroll: { padding: 28, paddingTop: 8, flexGrow: 1 },
   back: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.06)', alignItems: 'center', justifyContent: 'center', marginBottom: 24 },
   eyebrow: { color: theme.gold, fontSize: 11, letterSpacing: 4, fontWeight: '600' },
-  h1: { color: theme.white, fontSize: 40, lineHeight: 44, fontFamily: 'Georgia', marginTop: 8, marginBottom: 8 },
+  h1: { color: theme.white, fontSize: 40, lineHeight: 44, fontFamily: 'PlayfairDisplay_600SemiBold', marginTop: 8, marginBottom: 8 },
   sub: { color: theme.textSecondary, fontSize: 14, marginBottom: 28 },
   form: { marginTop: 8 },
   err: { color: theme.danger, fontSize: 13, marginTop: 4 },
