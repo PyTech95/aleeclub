@@ -14,6 +14,12 @@
       "environment": "preview",
       "android": {
         "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_BACKEND_URL": "https://api.aleeclub.online",
+        "EXPO_PUBLIC_WEB_URL": "https://app.aleeclub.online",
+        "EXPO_PUBLIC_DELETE_ACCOUNT_URL": "https://app.aleeclub.online/delete-account",
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "107584084544-35ob7qoihsnfu9d86ci9b5v5mq19dmfo.apps.googleusercontent.com"
       }
     },
     "production": {
@@ -21,6 +27,12 @@
       "environment": "production",
       "android": {
         "buildType": "app-bundle"
+      },
+      "env": {
+        "EXPO_PUBLIC_BACKEND_URL": "https://api.aleeclub.online",
+        "EXPO_PUBLIC_WEB_URL": "https://app.aleeclub.online",
+        "EXPO_PUBLIC_DELETE_ACCOUNT_URL": "https://app.aleeclub.online/delete-account",
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "107584084544-35ob7qoihsnfu9d86ci9b5v5mq19dmfo.apps.googleusercontent.com"
       }
     }
   },
