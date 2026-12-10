@@ -76,7 +76,7 @@ export default function AdminDeletionRequests() {
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 20 },
   backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.06)', alignItems: 'center', justifyContent: 'center' },
-  h1: { color: theme.white, fontSize: 26, fontFamily: 'Georgia' },
+  h1: { color: theme.white, fontSize: 26, fontFamily: 'PlayfairDisplay_600SemiBold' },
   note: { color: theme.textSecondary, fontSize: 12, marginBottom: 14, lineHeight: 17 },
   empty: { color: theme.textMuted, textAlign: 'center', marginTop: 40 },
   card: { padding: 16, borderRadius: 14, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.cardBg, marginBottom: 12 },

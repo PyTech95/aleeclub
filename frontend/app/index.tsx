@@ -1,18 +1,50 @@
-import React, { useEffect } from 'react';
-import { View, Text, StyleSheet, Image, Dimensions } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { View, Text, StyleSheet, Image, ScrollView, TouchableOpacity, useWindowDimensions, NativeSyntheticEvent, NativeScrollEvent } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../src/context/AuthContext';
 import GoldButton from '../src/components/GoldButton';
-import { theme } from '../src/theme';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { theme, fonts } from '../src/theme';
 import { logoB64 } from '../src/logoImage';
+import { tap } from '../src/utils/haptics';
 
-const { height } = Dimensions.get('window');
+const SLIDES = [
+  {
+    key: 'stage',
+    eyebrow: 'TALENT · FASHION · FAME',
+    title: 'Your journey to',
+    gold: 'stardom',
+    tail: 'begins here',
+    text: "Audition for Alee Club Miss & Mr Teen India, Kids and Mrs India, one of India's oldest teen pageants.",
+  },
+  {
+    key: 'apply',
+    icon: 'sparkles',
+    eyebrow: 'APPLY IN MINUTES',
+    title: 'Find an audition',
+    gold: 'near you',
+    tail: '',
+    text: 'Browse auditions across India, apply with your photos and pay the entry fee securely in the app.',
+  },
+  {
+    key: 'track',
+    icon: 'trophy',
+    eyebrow: 'TRACK EVERY STEP',
+    title: 'Follow your',
+    gold: 'journey',
+    tail: 'live',
+    text: 'Get notified when you are shortlisted, see every update, and download your certificate.',
+  },
+];
 
 export default function Welcome() {
   const router = useRouter();
   const { user, loading } = useAuth();
+  const { width } = useWindowDimensions();
+  const [index, setIndex] = useState(0);
+  const scroller = useRef<ScrollView>(null);
 
   useEffect(() => {
     if (!loading && user) {
@@ -22,37 +54,77 @@ export default function Welcome() {
   }, [user, loading]);
 
   if (loading) {
-    return <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}><Text style={{ color: theme.gold, letterSpacing: 4 }}>ALEE CLUB</Text></View>;
+    return (
+      <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+        <Image source={{ uri: logoB64 }} style={{ width: 160, height: 80 }} resizeMode="contain" />
+      </View>
+    );
   }
+
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const i = Math.round(e.nativeEvent.contentOffset.x / width);
+    if (i !== index) setIndex(i);
+  };
+
+  const next = () => {
+    tap();
+    if (index < SLIDES.length - 1) {
+      scroller.current?.scrollTo({ x: (index + 1) * width, animated: true });
+      setIndex(index + 1);
+    } else {
+      router.push('/auth/login');
+    }
+  };
 
   return (
     <View style={styles.container}>
-      <LinearGradient
-        colors={['#000', '#0A0A0A', '#000']}
-        style={StyleSheet.absoluteFill}
-      />
-      <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-        <View style={styles.center}>
-          <View style={styles.logoWrap}>
-            <Image source={{ uri: logoB64 }} style={styles.logo} resizeMode="contain" />
-          </View>
+      {/* Background: stage photo on the first slide, soft gold glow on the others */}
+      <Image source={require('../assets/hero.jpg')} style={[StyleSheet.absoluteFill, { opacity: index === 0 ? 0.55 : 0.12 }]} resizeMode="cover" blurRadius={index === 0 ? 0 : 6} />
+      <LinearGradient colors={['rgba(5,5,5,0.35)', 'rgba(5,5,5,0.75)', '#050505']} locations={[0, 0.45, 0.75]} style={StyleSheet.absoluteFill} />
 
-          <Text style={styles.tag}>TALENT · FASHION · FAME</Text>
-
-          <Text style={styles.h1} testID="hero-tagline">
-            Your journey{'\n'}to <Text style={styles.h1Gold}>stardom</Text>{'\n'}begins here
-          </Text>
-
-          <Text style={styles.sub}>
-            Discover. Compete. Shine on India's most prestigious pageant stage.
-          </Text>
+      <SafeAreaView style={{ flex: 1 }} edges={['top', 'bottom']}>
+        <View style={styles.top}>
+          <Image source={{ uri: logoB64 }} style={styles.logo} resizeMode="contain" />
+          <TouchableOpacity onPress={() => router.push('/auth/login')} hitSlop={10} testID="skip-intro">
+            <Text style={styles.skip}>Sign in</Text>
+          </TouchableOpacity>
         </View>
+
+        <ScrollView
+          ref={scroller}
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          onScroll={onScroll}
+          scrollEventThrottle={16}
+          style={{ flex: 1 }}
+        >
+          {SLIDES.map((s) => (
+            <View key={s.key} style={[styles.slide, { width }]}>
+              {s.icon ? (
+                <View style={styles.iconWrap}>
+                  <LinearGradient colors={['rgba(212,175,55,0.35)', 'rgba(212,175,55,0.05)']} style={StyleSheet.absoluteFill} />
+                  <Ionicons name={s.icon as any} size={40} color={theme.gold} />
+                </View>
+              ) : null}
+              <Text style={styles.eyebrow}>{s.eyebrow}</Text>
+              <Text style={styles.h1} testID={s.key === 'stage' ? 'hero-tagline' : undefined}>
+                {s.title}{'\n'}<Text style={styles.h1Gold}>{s.gold}</Text>{s.tail ? ` ${s.tail}` : ''}
+              </Text>
+              <Text style={styles.sub}>{s.text}</Text>
+            </View>
+          ))}
+        </ScrollView>
+
         <View style={styles.bottom}>
-          <GoldButton
-            title="Start Now"
-            onPress={() => router.push('/auth/login')}
-            testID="cta-start"
-          />
+          <View style={styles.dots}>
+            {SLIDES.map((s, i) => <View key={s.key} style={[styles.dot, i === index && styles.dotActive]} />)}
+          </View>
+          <GoldButton title={index < SLIDES.length - 1 ? 'Next' : 'Get Started'} onPress={next} testID="cta-start" />
+          <TouchableOpacity onPress={() => router.push('/(tabs)/events')} style={styles.browse} testID="browse-events">
+            <Text style={styles.browseTxt}>Browse auditions first</Text>
+            <Ionicons name="arrow-forward" size={14} color={theme.textSecondary} />
+          </TouchableOpacity>
         </View>
       </SafeAreaView>
     </View>
@@ -60,24 +132,20 @@ export default function Welcome() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: theme.bg, minHeight: height, width: '100%' },
-  safe: { flex: 1, paddingHorizontal: 28, justifyContent: 'space-between' },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  logoWrap: {
-    width: 220, height: 110, marginBottom: 28, alignItems: 'center', justifyContent: 'center',
-  },
-  logo: { width: '100%', height: '100%' },
-  tag: { color: theme.gold, fontSize: 11, letterSpacing: 6, fontWeight: '700', marginBottom: 32 },
-  h1: {
-    color: theme.white,
-    fontSize: 44,
-    lineHeight: 52,
-    fontFamily: 'Georgia',
-    textAlign: 'center',
-    fontStyle: 'italic',
-    letterSpacing: -0.5,
-  },
-  h1Gold: { color: theme.gold, fontFamily: 'Georgia' },
-  sub: { color: theme.textSecondary, fontSize: 14, textAlign: 'center', marginTop: 24, paddingHorizontal: 12, lineHeight: 20 },
-  bottom: { paddingBottom: 24 },
+  container: { flex: 1, backgroundColor: theme.bg, width: '100%' },
+  top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 24, paddingTop: 8 },
+  logo: { width: 120, height: 52 },
+  skip: { color: theme.white, fontSize: 14, fontWeight: '600' },
+  slide: { flex: 1, justifyContent: 'flex-end', paddingHorizontal: 28, paddingBottom: 18 },
+  iconWrap: { width: 84, height: 84, borderRadius: 28, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: theme.borderGold, marginBottom: 26 },
+  eyebrow: { color: theme.gold, fontSize: 11, letterSpacing: 4, fontWeight: '700', marginBottom: 14 },
+  h1: { color: theme.white, fontSize: 40, lineHeight: 48, fontFamily: fonts.display },
+  h1Gold: { color: theme.gold, fontFamily: fonts.displayItalic },
+  sub: { color: theme.textSecondary, fontSize: 15, marginTop: 16, lineHeight: 22 },
+  bottom: { paddingHorizontal: 24, paddingBottom: 16, gap: 14 },
+  dots: { flexDirection: 'row', gap: 6, paddingHorizontal: 4, marginBottom: 6 },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.2)' },
+  dotActive: { width: 26, backgroundColor: theme.gold },
+  browse: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 6 },
+  browseTxt: { color: theme.textSecondary, fontSize: 13, fontWeight: '500' },
 });

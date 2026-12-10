@@ -947,6 +947,7 @@ async def create_application(body: ApplicationCreate, user: dict = Depends(get_c
         await db.notifications.insert_one({
             "id": str(uuid.uuid4()),
             "user_id": user["id"],
+            "application_id": aid,
             "title": "Application submitted",
             "body": f"Your application for {event.get('title')} is received.",
             "type": "status",
@@ -1014,6 +1015,7 @@ async def update_application_status(app_id: str, body: ApplicationUpdateStatus, 
     await db.notifications.insert_one({
         "id": str(uuid.uuid4()),
         "user_id": appd["user_id"],
+        "application_id": appd["id"],
         "title": f"Status update: {body.status.replace('_', ' ').title()}",
         "body": body.feedback or step_map.get(body.status, ""),
         "type": "status",
@@ -1043,6 +1045,7 @@ async def _mark_paid(appd: dict, order_id: str, payment_id: str, source: str) ->
         await db.notifications.insert_one({
             "id": str(uuid.uuid4()),
             "user_id": appd["user_id"],
+            "application_id": appd["id"],
             "title": "Payment received",
             "body": f"Your payment of ₹{appd.get('fee', 0)/100:.0f} for {appd.get('event_title')} is confirmed.",
             "type": "payment",
@@ -1272,6 +1275,12 @@ async def list_notifications(user: dict = Depends(get_current_user)):
 @api.post("/notifications/{nid}/read")
 async def mark_read(nid: str, user: dict = Depends(get_current_user)):
     await db.notifications.update_one({"id": nid, "user_id": user["id"]}, {"$set": {"read": True}})
+    return {"ok": True}
+
+
+@api.post("/notifications/read-all")
+async def mark_all_read(user: dict = Depends(get_current_user)):
+    await db.notifications.update_many({"user_id": user["id"], "read": {"$ne": True}}, {"$set": {"read": True}})
     return {"ok": True}
 
 

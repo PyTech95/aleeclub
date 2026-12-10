@@ -1,11 +1,13 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, Image, TouchableOpacity, TextInput, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { api } from '../../src/api';
-import { theme } from '../../src/theme';
+import { theme, fonts, categoryMeta } from '../../src/theme';
+import EventCard from '../../src/components/EventCard';
+import Skeleton from '../../src/components/Skeleton';
+import { tap } from '../../src/utils/haptics';
 
 const CATEGORIES = [
   { id: '', label: 'All' },
@@ -16,12 +18,17 @@ const CATEGORIES = [
   { id: 'mrs', label: 'Mrs' },
 ];
 
+// Audition cities (from aleeclub.net). Tapping one filters the list.
+const CITIES = ['Delhi', 'Mumbai', 'Bengaluru', 'Kolkata', 'Hyderabad', 'Pune', 'Ahmedabad', 'Jaipur', 'Lucknow', 'Chandigarh', 'Indore', 'Patna', 'Nagpur'];
+
 export default function Events() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ category?: string }>();
+  const params = useLocalSearchParams<{ category?: string; city?: string }>();
   const [category, setCategory] = useState(params.category || '');
-  const [city, setCity] = useState('');
-  const [events, setEvents] = useState<any[]>([]);
+  const [city, setCity] = useState(params.city || '');
+  const [events, setEvents] = useState<any[] | null>(null);
+  useEffect(() => { if (params.category !== undefined) setCategory(params.category || ''); }, [params.category]);
+  useEffect(() => { if (params.city !== undefined) setCity(params.city || ''); }, [params.city]);
   const [refreshing, setRefreshing] = useState(false);
 
   const load = async () => {
@@ -31,7 +38,9 @@ export default function Events() {
     try {
       const { data } = await api.get('/events', { params: q });
       setEvents(data);
-    } catch {}
+    } catch {
+      setEvents((e) => e || []);
+    }
   };
 
   useFocusEffect(useCallback(() => { load(); }, [category, city]));
@@ -62,11 +71,22 @@ export default function Events() {
             return (
               <TouchableOpacity
                 key={c.id || 'all'}
-                onPress={() => setCategory(c.id)}
+                onPress={() => { tap(); setCategory(c.id); }}
                 style={[styles.chip, active && styles.chipActive]}
                 testID={`chip-${c.id || 'all'}`}
               >
                 <Text style={[styles.chipTxt, active && styles.chipTxtActive]}>{c.label}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.cityChips}>
+          {CITIES.map((c) => {
+            const active = city.toLowerCase() === c.toLowerCase();
+            return (
+              <TouchableOpacity key={c} onPress={() => { tap(); setCity(active ? '' : c); }} style={[styles.cityChip, active && styles.chipActive]}>
+                <Ionicons name="location-outline" size={11} color={active ? theme.gold : theme.textMuted} />
+                <Text style={[styles.cityTxt, active && styles.chipTxtActive]}>{c}</Text>
               </TouchableOpacity>
             );
           })}
@@ -77,46 +97,24 @@ export default function Events() {
         contentContainerStyle={{ padding: 20, paddingBottom: 120 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} tintColor={theme.gold} />}
       >
-        {events.length === 0 && (
+        {events === null && [0, 1].map((i) => <Skeleton key={i} style={{ height: 250, borderRadius: 24, marginBottom: 16 }} />)}
+        {events !== null && events.length > 0 && (
+          <Text style={styles.count}>{events.length} {events.length === 1 ? 'event' : 'events'}{category ? ` · ${categoryMeta(category).label}` : ''}</Text>
+        )}
+        {events !== null && events.length === 0 && (
           <View style={styles.empty}>
-            <Ionicons name="calendar-outline" size={48} color={theme.textMuted} />
-            <Text style={styles.emptyTxt}>No events match your filters.</Text>
+            <View style={styles.emptyIcon}><Ionicons name="calendar-outline" size={30} color={theme.gold} /></View>
+            <Text style={styles.emptyTitle}>No events here yet</Text>
+            <Text style={styles.emptyTxt}>Try another city or category. New auditions are announced in the app.</Text>
+            {(category || city) ? (
+              <TouchableOpacity onPress={() => { setCategory(''); setCity(''); }} style={styles.clearBtn}>
+                <Text style={styles.clearTxt}>Clear filters</Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
         )}
-        {events.map((e) => (
-          <TouchableOpacity
-            key={e.id}
-            style={styles.card}
-            onPress={() => router.push(`/event/${e.id}`)}
-            testID={`list-event-${e.id}`}
-          >
-            <Image source={{ uri: e.banner_image }} style={styles.cardImg} />
-            <LinearGradient colors={['transparent', 'rgba(5,5,5,0.4)', 'rgba(5,5,5,0.95)']} style={StyleSheet.absoluteFill} />
-            <View style={styles.cardContent}>
-              <View style={styles.tagRow}>
-                <View style={styles.tag}><Text style={styles.tagTxt}>{e.category.toUpperCase()}</Text></View>
-                {e.fee === 0 && <View style={styles.tagFree}><Text style={styles.tagTxt}>FREE</Text></View>}
-              </View>
-              <Text style={styles.cardTitle}>{e.title}</Text>
-              <Text style={styles.cardSub} numberOfLines={2}>{e.subtitle || e.description}</Text>
-              <View style={styles.cardFooter}>
-                <View style={styles.meta}>
-                  <Ionicons name="location" size={12} color={theme.gold} />
-                  <Text style={styles.metaTxt}>{e.city}</Text>
-                </View>
-                <View style={styles.meta}>
-                  <Ionicons name="calendar" size={12} color={theme.gold} />
-                  <Text style={styles.metaTxt}>{e.start_date}</Text>
-                </View>
-                {e.fee > 0 && (
-                  <View style={styles.meta}>
-                    <Ionicons name="pricetag" size={12} color={theme.gold} />
-                    <Text style={styles.metaTxt}>₹{Math.round(e.fee / 100)}</Text>
-                  </View>
-                )}
-              </View>
-            </View>
-          </TouchableOpacity>
+        {(events || []).map((e) => (
+          <EventCard key={e.id} event={e} style={{ marginBottom: 16 }} />
         ))}
       </ScrollView>
     </View>
@@ -126,27 +124,23 @@ export default function Events() {
 const styles = StyleSheet.create({
   header: { paddingHorizontal: 24, paddingTop: 12 },
   eyebrow: { color: theme.gold, fontSize: 11, letterSpacing: 4, fontWeight: '700' },
-  h1: { color: theme.white, fontSize: 34, fontFamily: 'Georgia', marginTop: 4 },
+  h1: { color: theme.white, fontSize: 32, fontFamily: fonts.display, marginTop: 4 },
   searchRow: { paddingHorizontal: 24, marginTop: 16 },
   searchBox: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: theme.border, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12 },
   searchInput: { flex: 1, color: theme.white, fontSize: 14 },
-  chips: { paddingHorizontal: 24, gap: 8, paddingVertical: 16 },
+  chips: { paddingHorizontal: 24, gap: 8, paddingTop: 14, paddingBottom: 8 },
   chip: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: theme.border, backgroundColor: 'rgba(255,255,255,0.03)' },
   chipActive: { borderColor: theme.gold, backgroundColor: 'rgba(212,175,55,0.12)' },
   chipTxt: { color: theme.textSecondary, fontSize: 12, fontWeight: '500' },
   chipTxtActive: { color: theme.gold, fontWeight: '700' },
-  card: { height: 260, borderRadius: 22, overflow: 'hidden', backgroundColor: theme.cardBg, marginBottom: 16, borderWidth: 1, borderColor: theme.border },
-  cardImg: { position: 'absolute', width: '100%', height: '100%' },
-  cardContent: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: 20 },
-  tagRow: { flexDirection: 'row', gap: 6, marginBottom: 10 },
-  tag: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, borderWidth: 1, borderColor: theme.borderGold, backgroundColor: 'rgba(212,175,55,0.12)' },
-  tagFree: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: theme.gold },
-  tagTxt: { color: theme.gold, fontSize: 9, fontWeight: '800', letterSpacing: 1.5 },
-  cardTitle: { color: theme.white, fontSize: 24, fontFamily: 'Georgia', marginBottom: 4 },
-  cardSub: { color: theme.textSecondary, fontSize: 13, marginBottom: 12 },
-  cardFooter: { flexDirection: 'row', gap: 12, flexWrap: 'wrap' },
-  meta: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  metaTxt: { color: theme.white, fontSize: 11, fontWeight: '500' },
-  empty: { alignItems: 'center', marginTop: 60, gap: 10 },
-  emptyTxt: { color: theme.textMuted, fontSize: 14 },
+  cityChips: { paddingHorizontal: 24, gap: 6, paddingBottom: 8 },
+  cityChip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, borderWidth: 1, borderColor: 'transparent' },
+  cityTxt: { color: theme.textMuted, fontSize: 11, fontWeight: '500' },
+  count: { color: theme.textMuted, fontSize: 12, marginBottom: 12, letterSpacing: 0.5 },
+  empty: { alignItems: 'center', marginTop: 50, gap: 10, paddingHorizontal: 20 },
+  emptyIcon: { width: 70, height: 70, borderRadius: 35, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(212,175,55,0.1)', borderWidth: 1, borderColor: theme.borderGold },
+  emptyTitle: { color: theme.white, fontSize: 20, fontFamily: fonts.display, marginTop: 6 },
+  emptyTxt: { color: theme.textMuted, fontSize: 13, textAlign: 'center', lineHeight: 19 },
+  clearBtn: { marginTop: 8, paddingHorizontal: 18, paddingVertical: 9, borderRadius: 999, borderWidth: 1, borderColor: theme.borderGold },
+  clearTxt: { color: theme.gold, fontSize: 12, fontWeight: '700' },
 });

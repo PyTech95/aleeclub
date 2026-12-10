@@ -432,7 +432,7 @@ const styles = StyleSheet.create({
   scroll: { padding: 28, flexGrow: 1 },
   back: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.06)', alignItems: 'center', justifyContent: 'center', marginBottom: 24 },
   eyebrow: { color: theme.gold, fontSize: 11, letterSpacing: 4, fontWeight: '700' },
-  h1: { color: theme.white, fontSize: 34, lineHeight: 38, fontFamily: 'Georgia', marginTop: 8 },
+  h1: { color: theme.white, fontSize: 34, lineHeight: 38, fontFamily: 'PlayfairDisplay_600SemiBold', marginTop: 8 },
   sub: { color: theme.textSecondary, fontSize: 14, marginTop: 10, marginBottom: 20, lineHeight: 20 },
   tabs: { flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.04)', borderRadius: 14, padding: 4, marginBottom: 20, borderWidth: 1, borderColor: theme.border },
   tab: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 12, borderRadius: 10 },

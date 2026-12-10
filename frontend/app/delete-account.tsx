@@ -120,7 +120,7 @@ const styles = StyleSheet.create({
   backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.06)', alignItems: 'center', justifyContent: 'center' },
   scroll: { padding: 24, paddingBottom: 80 },
   eyebrow: { color: theme.gold, fontSize: 11, letterSpacing: 4, fontWeight: '700' },
-  h1: { color: theme.white, fontSize: 32, fontFamily: 'Georgia', marginTop: 8, marginBottom: 12 },
+  h1: { color: theme.white, fontSize: 32, fontFamily: 'PlayfairDisplay_600SemiBold', marginTop: 8, marginBottom: 12 },
   h2: { color: theme.gold, fontSize: 14, fontWeight: '700', marginTop: 16, marginBottom: 6 },
   p: { color: theme.textSecondary, fontSize: 14, lineHeight: 21, marginVertical: 6 },
   li: { color: theme.textSecondary, fontSize: 14, lineHeight: 21, marginLeft: 4 },

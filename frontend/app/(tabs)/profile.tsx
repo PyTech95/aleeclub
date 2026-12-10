@@ -9,6 +9,9 @@ import { api } from '../../src/api';
 import { useAuth } from '../../src/context/AuthContext';
 import { theme } from '../../src/theme';
 import GoldButton from '../../src/components/GoldButton';
+import ProgressBar from '../../src/components/ProgressBar';
+import AleeIdCard from '../../src/components/AleeIdCard';
+import { profileProgress } from '../../src/utils/profileProgress';
 import { useAppConfig } from '../../src/hooks/useAppConfig';
 import { useSupportEmail } from '../../src/hooks/useSupportEmail';
 
@@ -21,6 +24,7 @@ export default function Profile() {
   const [aiScore, setAiScore] = useState<any>(null);
   const [scoring, setScoring] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [latestApp, setLatestApp] = useState<any>(null);
   const cfg = useAppConfig();
   const supportEmail = useSupportEmail();
 
@@ -30,8 +34,15 @@ export default function Profile() {
     // re-creates this callback and triggers refresh() again → infinite loop
     // and the screen flickers / redirects to root before the user can interact.
     refresh();
+    api.get('/applications/mine')
+      .then(({ data }) => {
+        const real = (data || []).filter((a: any) => !a.is_draft).sort((a: any, b: any) => (b.created_at || '').localeCompare(a.created_at || ''));
+        setLatestApp(real[0] || null);
+      })
+      .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []));
+  const prog = profileProgress(user);
 
   const startEdit = () => {
     setForm({
@@ -150,7 +161,7 @@ export default function Profile() {
           {user.cover_photo ? (
             <Image source={{ uri: user.cover_photo }} style={StyleSheet.absoluteFill} />
           ) : (
-            <Image source={{ uri: 'https://images.unsplash.com/photo-1761437855598-011cf89b2ad4?w=1200' }} style={StyleSheet.absoluteFill} />
+            <LinearGradient colors={['#3A2E10', '#17130A', '#050505']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
           )}
           <LinearGradient colors={['rgba(5,5,5,0.2)', 'rgba(5,5,5,0.9)']} style={StyleSheet.absoluteFill} />
           <SafeAreaView edges={['top']} style={styles.coverTop}>
@@ -194,6 +205,33 @@ export default function Profile() {
               <Ionicons name="pencil" size={14} color={theme.gold} />
               <Text style={styles.editTxt}>Edit Profile</Text>
             </TouchableOpacity>
+
+            {/* Profile strength */}
+            {prog.percent < 100 ? (
+              <TouchableOpacity style={styles.progCard} onPress={startEdit} activeOpacity={0.85} testID="profile-progress">
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Text style={styles.progTitle}>Profile strength</Text>
+                  <Text style={styles.progPct}>{prog.percent}%</Text>
+                </View>
+                <ProgressBar percent={prog.percent} style={{ marginTop: 10 }} />
+                <View style={styles.missingRow}>
+                  {prog.missing.map((m) => (
+                    <View key={m} style={styles.missingChip}><Ionicons name="add" size={11} color={theme.gold} /><Text style={styles.missingTxt}>{m}</Text></View>
+                  ))}
+                </View>
+              </TouchableOpacity>
+            ) : (
+              <View style={[styles.progCard, { flexDirection: 'row', alignItems: 'center', gap: 10 }]}>
+                <Ionicons name="checkmark-circle" size={22} color={theme.success} />
+                <Text style={styles.progTitle}>Your profile is complete. Judges will love it!</Text>
+              </View>
+            )}
+
+            {/* Member card */}
+            <View style={{ marginTop: 22 }}>
+              <AleeIdCard user={user} app={latestApp} />
+              <Text style={styles.idHint}>Take a screenshot to share your Alee Club member card</Text>
+            </View>
 
             {/* AI score card (only when AI scoring is configured on the server) */}
             {cfg.ai_scoring_enabled && (
@@ -262,6 +300,21 @@ export default function Profile() {
                 {user.social_youtube ? <Text style={styles.body1}>YouTube: {user.social_youtube}</Text> : null}
               </Section>
             ) : null}
+
+            {/* Menu */}
+            <View style={styles.menu}>
+              {[
+                { icon: 'notifications-outline', label: 'Notifications', to: '/notifications' },
+                { icon: 'trophy-outline', label: 'My Journey', to: '/(tabs)/dashboard' },
+                { icon: 'help-buoy-outline', label: 'Help & Contact', to: '/help' },
+              ].map((m, i) => (
+                <TouchableOpacity key={m.label} style={[styles.menuRow, i > 0 && styles.menuDiv]} onPress={() => router.push(m.to as any)} testID={`menu-${m.label}`}>
+                  <Ionicons name={m.icon as any} size={18} color={theme.gold} />
+                  <Text style={styles.menuTxt}>{m.label}</Text>
+                  <Ionicons name="chevron-forward" size={16} color={theme.textMuted} />
+                </TouchableOpacity>
+              ))}
+            </View>
 
             {/* Legal */}
             <View style={styles.legalRow}>
@@ -346,6 +399,17 @@ function Detail({ label, val }: any) {
 }
 
 const styles = StyleSheet.create({
+  menu: { marginTop: 28, borderRadius: 18, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.cardBg },
+  menuRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 15 },
+  menuDiv: { borderTopWidth: 1, borderTopColor: theme.border },
+  menuTxt: { color: theme.white, fontSize: 14, fontWeight: '600', flex: 1 },
+  progCard: { marginTop: 16, borderRadius: 18, padding: 16, borderWidth: 1, borderColor: theme.borderGold, backgroundColor: '#100E08' },
+  progTitle: { color: theme.white, fontSize: 14, fontWeight: '700', flexShrink: 1 },
+  progPct: { color: theme.gold, fontSize: 20, fontWeight: '800' },
+  missingRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 12 },
+  missingChip: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999, borderWidth: 1, borderColor: theme.border },
+  missingTxt: { color: theme.textSecondary, fontSize: 11 },
+  idHint: { color: theme.textMuted, fontSize: 11, textAlign: 'center', marginTop: 8 },
   cover: { height: 220, width: '100%', backgroundColor: '#111' },
   coverTop: { position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 14 },
   coverBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: 'rgba(0,0,0,0.4)', borderWidth: 1, borderColor: theme.border },
@@ -354,7 +418,7 @@ const styles = StyleSheet.create({
   avatar: { width: 120, height: 120, borderRadius: 60, borderWidth: 3, borderColor: theme.gold, backgroundColor: '#111' },
   avatarPlaceholder: { alignItems: 'center', justifyContent: 'center' },
   avatarEdit: { position: 'absolute', bottom: 4, right: 4, width: 30, height: 30, borderRadius: 15, backgroundColor: theme.gold, alignItems: 'center', justifyContent: 'center' },
-  name: { color: theme.white, fontSize: 24, fontFamily: 'Georgia', marginTop: 10 },
+  name: { color: theme.white, fontSize: 24, fontFamily: 'PlayfairDisplay_600SemiBold', marginTop: 10 },
   meta: { color: theme.textSecondary, fontSize: 12, marginTop: 3 },
   adminBtn: { flexDirection: 'row', gap: 6, marginTop: 8, paddingHorizontal: 14, paddingVertical: 6, borderRadius: 999, borderWidth: 1, borderColor: theme.borderGold, backgroundColor: 'rgba(212,175,55,0.08)' },
   adminBtnTxt: { color: theme.gold, fontSize: 11, fontWeight: '700', letterSpacing: 1 },
@@ -364,18 +428,18 @@ const styles = StyleSheet.create({
   aiCard: { marginTop: 24, borderWidth: 1, borderColor: theme.borderGold, borderRadius: 18, padding: 18, backgroundColor: 'rgba(212,175,55,0.05)' },
   aiHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   aiTitle: { color: theme.gold, fontSize: 12, fontWeight: '700', letterSpacing: 2 },
-  aiScoreBig: { color: theme.white, fontSize: 48, fontFamily: 'Georgia', marginTop: 6 },
+  aiScoreBig: { color: theme.white, fontSize: 48, fontWeight: '800', marginTop: 6 },
   aiScoreOf: { color: theme.textMuted, fontSize: 20 },
   aiSub: { color: theme.textSecondary, fontSize: 13, marginTop: 6 },
   aiLine: { color: theme.white, fontSize: 13, lineHeight: 19, marginTop: 4 },
   aiLabel: { color: theme.gold, fontWeight: '700' },
-  secTitle: { color: theme.white, fontSize: 20, fontFamily: 'Georgia' },
+  secTitle: { color: theme.white, fontSize: 20, fontFamily: 'PlayfairDisplay_600SemiBold' },
   body1: { color: theme.textSecondary, fontSize: 14, lineHeight: 21 },
   mutedLine: { color: theme.textMuted, fontSize: 13 },
   detailGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   detail: { flex: 1, minWidth: '45%', padding: 14, borderWidth: 1, borderColor: theme.border, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.02)' },
   detailLabel: { color: theme.textMuted, fontSize: 10, letterSpacing: 1.5, fontWeight: '600' },
-  detailVal: { color: theme.white, fontSize: 16, marginTop: 4, fontFamily: 'Georgia' },
+  detailVal: { color: theme.white, fontSize: 16, marginTop: 4, fontFamily: 'PlayfairDisplay_600SemiBold' },
   actionLink: { color: theme.gold, fontSize: 12, fontWeight: '600', letterSpacing: 1 },
   portfolioGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   portItem: { width: 100, height: 100, borderRadius: 12, overflow: 'hidden', backgroundColor: '#111', borderWidth: 1, borderColor: theme.border },
