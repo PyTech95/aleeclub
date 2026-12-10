@@ -5,10 +5,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { theme } from '../src/theme';
 import { logoB64 } from '../src/logoImage';
+import { useSupportEmail } from '../src/hooks/useSupportEmail';
 
 const EFFECTIVE_DATE = 'December 10, 2026';
-const SUPPORT_EMAIL = 'aleetrust9@gmail.com';
-const PRIVACY_EMAIL = 'aleetrust9@gmail.com';
 const COMPANY_NAME = 'Alee Club';
 const APP_NAME = 'Alee Club';
 const WEBSITE_URL = 'https://www.aleeclub.net';
@@ -17,6 +16,7 @@ const DELETE_URL = process.env.EXPO_PUBLIC_DELETE_ACCOUNT_URL || 'https://app.al
 
 export default function PrivacyPolicyPage() {
   const router = useRouter();
+  const PRIVACY_EMAIL = useSupportEmail();
   const { width } = useWindowDimensions();
   const isWide = width >= 768;
   const contentMaxWidth = isWide ? 800 : '100%';

@@ -11,6 +11,7 @@ import { useAuth } from '../src/context/AuthContext';
 import { theme } from '../src/theme';
 import GoldButton from '../src/components/GoldButton';
 import LuxInput from '../src/components/LuxInput';
+import { useSupportEmail } from '../src/hooks/useSupportEmail';
 
 const notify = (title: string, msg: string) => {
   if (Platform.OS === 'web') window.alert(`${title}\n\n${msg}`);
@@ -26,6 +27,7 @@ export default function DeleteAccountPage() {
   const [reason, setReason] = useState('');
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState('');
+  const supportEmail = useSupportEmail();
 
   const deleteNow = async () => {
     const go = async () => {
@@ -81,7 +83,7 @@ export default function DeleteAccountPage() {
           <Text style={styles.li}>• Applications you have not paid for, and your notifications</Text>
           <Text style={styles.h2}>What is kept</Text>
           <Text style={styles.li}>• For paid registrations: the event, amount, date and transaction id, kept for accounting and tax law. Your photos and contact details are removed from these records.</Text>
-          <Text style={styles.p}>Requests sent from this page are completed within 30 days.</Text>
+          <Text style={styles.p}>Requests sent from this page are completed within 30 days. Questions: {supportEmail}</Text>
 
           {done ? (
             <View style={styles.doneCard}>

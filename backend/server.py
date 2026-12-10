@@ -1556,6 +1556,8 @@ DEFAULT_SETTINGS = {
     "sambita_photo": "https://customer-assets.emergentagent.com/job_glamour-audition/artifacts/yo98546z_hom-abt.jpg",
     "reality_show_url": "https://www.aleeclub.net/video-gallery.php",
     "whatsapp_number": "919811126746",
+    # Shown in the app and on the web (privacy policy, terms, profile). Admin can change it.
+    "support_email": "alee_club97@yahoo.co.in",
     "whatsapp_message": "Hi, I want to know more about Alee Club Miss & Mr Teen India.",
     "star_achievements": [
         {"img": "https://www.aleeclub.net/assets/upload-a/alee-events/walloffame/2661121768210797.jpeg", "name": "Mishty & Raghav", "year": "Miss & Mr Teen India 2025", "video_url": ""},
@@ -1575,6 +1577,7 @@ class SettingsUpdate(BaseModel):
     star_achievements: Optional[list] = None
     whatsapp_number: Optional[str] = None
     whatsapp_message: Optional[str] = None
+    support_email: Optional[EmailStr] = None
 
 
 @api.get("/settings")
@@ -1587,6 +1590,8 @@ async def get_settings():
 @api.put("/settings")
 async def update_settings(body: SettingsUpdate, user: dict = Depends(require_admin)):
     upd = {k: v for k, v in body.dict().items() if v is not None}
+    if upd.get("support_email"):
+        upd["support_email"] = str(upd["support_email"]).strip().lower()
     if upd:
         await db.settings.update_one({"_id": "site"}, {"$set": upd}, upsert=True)
     s = await db.settings.find_one({"_id": "site"}) or {}

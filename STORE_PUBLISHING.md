@@ -96,6 +96,7 @@ EXPO_PUBLIC_BACKEND_URL=https://api.aleeclub.net npx expo export -p web
 ## 6. Google Play Console
 
 1. **Create app** → नाम `Alee Club`, App, Free। पहली बार `.aab` अपलोड करते ही package `net.aleeclub.app` जुड़ जाएगा।
+   - Contact email: वही डालें जो Admin → Content & Videos → Support email में है (अभी `alee_club97@yahoo.co.in`)।
 2. **Testing**: अगर developer अकाउंट *personal* है और 13 नवंबर 2023 के बाद बना है, तो production से पहले **कम से कम 12 testers के साथ 14 दिन closed testing** ज़रूरी है। *Organization* अकाउंट पर यह शर्त नहीं है।
 3. **App content**:
    - Privacy policy URL: ऊपर वाला।
@@ -162,7 +163,7 @@ Participants under 18 are registered with a parent or guardian's consent. Parent
 PRIVACY
 We never see your card or UPI details. You can delete your account at any time from your profile.
 
-Support: aleetrust9@gmail.com · www.aleeclub.net
+Support: alee_club97@yahoo.co.in · www.aleeclub.net
 ```
 (AI score और Phone OTP सर्वर पर चालू करने के बाद ही इनका ज़िक्र description में जोड़ें।)
 

@@ -186,3 +186,14 @@ def test_login_rate_limited(client):
     _register(client, "rl@example.com")
     codes = [client.post("/api/auth/login", json={"email": "rl@example.com", "password": "wrong-pass"}).status_code for _ in range(12)]
     assert 429 in codes
+
+
+def test_support_email_setting(client):
+    assert client.get("/api/settings").json()["support_email"] == "alee_club97@yahoo.co.in"
+    admin = client.post("/api/auth/login", json={"email": "admin@example.com", "password": "Str0ng-Admin-Pass!"}).json()["token"]
+    assert client.put("/api/settings", headers=_auth(admin), json={"support_email": "not-an-email"}).status_code == 422
+    user = _register(client, "plain@example.com")
+    assert client.put("/api/settings", headers=_auth(user), json={"support_email": "x@example.com"}).status_code == 403
+    r = client.put("/api/settings", headers=_auth(admin), json={"support_email": "Help@AleeClub.net"})
+    assert r.status_code == 200 and r.json()["support_email"] == "help@aleeclub.net"
+    assert client.get("/api/settings").json()["support_email"] == "help@aleeclub.net"

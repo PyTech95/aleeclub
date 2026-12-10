@@ -8,6 +8,7 @@ import { useRouter } from 'expo-router';
 import { api } from '../../src/api';
 import { theme } from '../../src/theme';
 import GoldButton from '../../src/components/GoldButton';
+import { setCachedSupportEmail } from '../../src/hooks/useSupportEmail';
 
 export default function ContentManager() {
   const router = useRouter();
@@ -18,6 +19,8 @@ export default function ContentManager() {
   const [sambitaUrl, setSambitaUrl] = useState('');
   const [sambitaPhoto, setSambitaPhoto] = useState('');
   const [realityUrl, setRealityUrl] = useState('');
+  const [supportEmail, setSupportEmail] = useState('');
+  const [savingEmail, setSavingEmail] = useState(false);
 
   // new star form
   const [newStar, setNewStar] = useState({ name: '', year: '', img: '', video_url: '' });
@@ -28,6 +31,7 @@ export default function ContentManager() {
     setSambitaUrl(data.sambita_video_url || '');
     setSambitaPhoto(data.sambita_photo || '');
     setRealityUrl(data.reality_show_url || '');
+    setSupportEmail(data.support_email || '');
   };
   useEffect(() => { load(); }, []);
 
@@ -44,6 +48,21 @@ export default function ContentManager() {
     } catch (e: any) {
       Alert.alert('Error', e?.response?.data?.detail || 'Save failed');
     } finally { setSaving(false); }
+  };
+
+  const saveSupportEmail = async () => {
+    const email = supportEmail.trim().toLowerCase();
+    const notify = (t: string, m: string) => (Platform.OS === 'web' ? window.alert(`${t}\n\n${m}`) : Alert.alert(t, m));
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { notify('Invalid email', 'Enter a valid email address.'); return; }
+    setSavingEmail(true);
+    try {
+      await api.put('/settings', { support_email: email });
+      setCachedSupportEmail(email);
+      notify('Saved', 'Support email updated. It now shows in the app, Privacy Policy and Terms.');
+      await load();
+    } catch (e: any) {
+      notify('Error', e?.response?.data?.detail?.[0]?.msg || e?.response?.data?.detail || 'Save failed');
+    } finally { setSavingEmail(false); }
   };
 
   const clearSambita = async () => {
@@ -89,6 +108,21 @@ export default function ContentManager() {
 
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 80 }} keyboardShouldPersistTaps="handled">
+
+          {/* Support email */}
+          <Text style={styles.section}>Support Email</Text>
+          <Text style={styles.label}>Shown to users in Profile, Privacy Policy, Terms and the delete-account page</Text>
+          <TextInput
+            value={supportEmail}
+            onChangeText={setSupportEmail}
+            placeholder="support@aleeclub.net"
+            placeholderTextColor={theme.textMuted}
+            style={styles.input}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            testID="support-email"
+          />
+          <GoldButton title="Save Support Email" small onPress={saveSupportEmail} loading={savingEmail} style={{ marginBottom: 24 }} testID="save-support-email" />
 
           {/* Sambita Ma'am */}
           <Text style={styles.section}>Sambita Ma'am — Founder Video</Text>

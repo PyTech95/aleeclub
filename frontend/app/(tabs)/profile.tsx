@@ -1,5 +1,5 @@
 import React, { useState, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, Image, TouchableOpacity, Alert, TextInput, Platform } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, Image, TouchableOpacity, Alert, TextInput, Platform, Linking } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -10,6 +10,7 @@ import { useAuth } from '../../src/context/AuthContext';
 import { theme } from '../../src/theme';
 import GoldButton from '../../src/components/GoldButton';
 import { useAppConfig } from '../../src/hooks/useAppConfig';
+import { useSupportEmail } from '../../src/hooks/useSupportEmail';
 
 export default function Profile() {
   const { user, logout, refresh } = useAuth();
@@ -21,6 +22,7 @@ export default function Profile() {
   const [scoring, setScoring] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const cfg = useAppConfig();
+  const supportEmail = useSupportEmail();
 
   useFocusEffect(useCallback(() => {
     // Refresh only once when the screen is focused. Do NOT include `user` in
@@ -272,6 +274,11 @@ export default function Profile() {
               </TouchableOpacity>
             </View>
 
+            <TouchableOpacity onPress={() => Linking.openURL(`mailto:${supportEmail}`)} style={styles.supportRow} testID="contact-support">
+              <Ionicons name="mail-outline" size={14} color={theme.textSecondary} />
+              <Text style={styles.supportTxt}>Help & support: {supportEmail}</Text>
+            </TouchableOpacity>
+
             {user.role !== 'admin' && (
               <TouchableOpacity onPress={confirmDeleteAccount} disabled={deleting} style={styles.deleteBtn} testID="delete-account-btn">
                 <Ionicons name="trash-outline" size={14} color={theme.danger} />
@@ -376,6 +383,8 @@ const styles = StyleSheet.create({
   label: { color: theme.textSecondary, fontSize: 11, fontWeight: '600', letterSpacing: 1.5, marginBottom: 6 },
   input: { backgroundColor: 'rgba(255,255,255,0.04)', borderWidth: 1, borderColor: theme.border, borderRadius: 12, padding: 12, color: theme.white, fontSize: 14 },
   aiNote: { color: theme.textMuted, fontSize: 10, marginTop: 10, lineHeight: 14 },
+  supportRow: { flexDirection: 'row', alignSelf: 'center', alignItems: 'center', gap: 6, marginTop: 14 },
+  supportTxt: { color: theme.textSecondary, fontSize: 12 },
   deleteBtn: { flexDirection: 'row', alignSelf: 'center', alignItems: 'center', gap: 6, marginTop: 18, paddingVertical: 10, paddingHorizontal: 16 },
   deleteTxt: { color: theme.danger, fontSize: 12, fontWeight: '600', letterSpacing: 0.3 },
   legalRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, marginTop: 32, paddingBottom: 8 },
