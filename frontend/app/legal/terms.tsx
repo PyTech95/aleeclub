@@ -5,11 +5,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { theme } from '../../src/theme';
 import { logoB64 } from '../../src/logoImage';
+import { useSupportEmail } from '../../src/hooks/useSupportEmail';
 
-const EFFECTIVE_DATE = 'May 25, 2026';
+const EFFECTIVE_DATE = 'December 10, 2026';
 
 export default function Terms() {
   const router = useRouter();
+  const supportEmail = useSupportEmail();
   return (
     <View style={{ flex: 1, backgroundColor: theme.bg }}>
       <SafeAreaView edges={['top']}>
@@ -47,7 +49,7 @@ export default function Terms() {
         <Section title="2. Account & Security">
           <Bullet>You are responsible for activity that happens under your account.</Bullet>
           <Bullet>Do not share your OTP, password or login link with anyone.</Bullet>
-          <Bullet>Notify us immediately at <B>aleetrust9@gmail.com</B> if you suspect unauthorised access.</Bullet>
+          <Bullet>Notify us immediately at <B>{supportEmail}</B> if you suspect unauthorised access.</Bullet>
         </Section>
 
         <Section title="3. Pageant Participation">
@@ -100,7 +102,7 @@ export default function Terms() {
           </Bullet>
           <Bullet>
             For any refund request please write to
-            <B> aleetrust9@gmail.com</B> within 7 days of payment.
+            <B> {supportEmail}</B> within 7 days of payment.
           </Bullet>
         </Section>
 
@@ -166,7 +168,7 @@ export default function Terms() {
           <Para>
             These Terms are governed by the laws of India. Any dispute will
             be subject to the exclusive jurisdiction of the courts in
-            Bhubaneswar, Odisha.
+            Delhi.
           </Para>
         </Section>
 
@@ -179,7 +181,7 @@ export default function Terms() {
         </Section>
 
         <Section title="14. Contact">
-          <Para><B>Email:</B> aleetrust9@gmail.com</Para>
+          <Para><B>Email:</B> {supportEmail}</Para>
           <Para><B>Address:</B> Alee Club, India</Para>
         </Section>
 

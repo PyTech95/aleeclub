@@ -10,6 +10,7 @@ import { theme } from '../../src/theme';
 const CATEGORIES = [
   { id: '', label: 'All' },
   { id: 'miss-teen', label: 'Miss Teen' },
+  { id: 'mr-teen', label: 'Mr Teen' },
   { id: 'mr-india', label: 'Mr India' },
   { id: 'kids', label: 'Kids' },
   { id: 'mrs', label: 'Mrs' },

@@ -5,16 +5,18 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { theme } from '../src/theme';
 import { logoB64 } from '../src/logoImage';
+import { useSupportEmail } from '../src/hooks/useSupportEmail';
 
-const EFFECTIVE_DATE = 'June 18, 2026';
-const SUPPORT_EMAIL = 'aleetrust9@gmail.com';
-const PRIVACY_EMAIL = 'aleetrust9@gmail.com';
+const EFFECTIVE_DATE = 'December 10, 2026';
 const COMPANY_NAME = 'Alee Club';
 const APP_NAME = 'Alee Club';
 const WEBSITE_URL = 'https://www.aleeclub.net';
+// Public page for account deletion requests (served by the web build of this app).
+const DELETE_URL = process.env.EXPO_PUBLIC_DELETE_ACCOUNT_URL || 'https://app.aleeclub.net/delete-account';
 
 export default function PrivacyPolicyPage() {
   const router = useRouter();
+  const PRIVACY_EMAIL = useSupportEmail();
   const { width } = useWindowDimensions();
   const isWide = width >= 768;
   const contentMaxWidth = isWide ? 800 : '100%';
@@ -56,9 +58,9 @@ export default function PrivacyPolicyPage() {
             <Text style={styles.tocItem}>2. Information We Collect</Text>
             <Text style={styles.tocItem}>3. How We Use Your Information</Text>
             <Text style={styles.tocItem}>4. Account Information</Text>
-            <Text style={styles.tocItem}>5. Camera Permission</Text>
-            <Text style={styles.tocItem}>6. Photos & Media Access</Text>
-            <Text style={styles.tocItem}>7. Storage Permission</Text>
+            <Text style={styles.tocItem}>5. Device Permissions</Text>
+            <Text style={styles.tocItem}>6. Photos You Choose to Upload</Text>
+            <Text style={styles.tocItem}>7. Data Retention & Account Deletion</Text>
             <Text style={styles.tocItem}>8. Notifications</Text>
             <Text style={styles.tocItem}>9. Third-Party Services</Text>
             <Text style={styles.tocItem}>10. Data Security</Text>
@@ -99,21 +101,23 @@ export default function PrivacyPolicyPage() {
             <Bullet><B>Phone Number</B> — for OTP-based sign-in and event-related communication</Bullet>
             <Bullet><B>Email Address</B> — for email/password sign-in and notifications</Bullet>
             <Bullet><B>City</B> — to show city-specific pageants and events</Bullet>
-            <Bullet><B>Age & Date of Birth</B> — to determine pageant-category eligibility</Bullet>
+            <Bullet><B>Age</B> — to determine pageant-category eligibility</Bullet>
+            <Bullet><B>Parent / guardian name and phone number</B> — for participants under 18, together with the guardian's consent</Bullet>
             <Bullet><B>Gender</B> — to display gender-appropriate event categories</Bullet>
             <Bullet><B>Profile Information</B> — bio, achievements, height, social-media handles you choose to add</Bullet>
 
             <SubHeading>2.2 Content you upload</SubHeading>
             <Bullet><B>Profile photo</B> and <B>cover photo</B></Bullet>
-            <Bullet><B>Audition portfolio</B> — photos and videos</Bullet>
+            <Bullet><B>Audition portfolio</B> — photos you choose to add</Bullet>
+            <Bullet><B>ID document</B> — only if an event asks for one, to verify age and identity</Bullet>
 
             <SubHeading>2.3 Application & Payment data</SubHeading>
             <Bullet>Events you apply to, application status, judge feedback, certificates issued.</Bullet>
             <Bullet>Payment reference data (order id, transaction id, amount, payment status) — we do <B>NOT</B> store your card number, CVV, UPI PIN or banking credentials. All payments are processed by Razorpay.</Bullet>
 
             <SubHeading>2.4 Automatically collected data</SubHeading>
-            <Bullet><B>Device information</B> — device model, operating system version, app version, device identifiers (used only for crash reports and security).</Bullet>
-            <Bullet><B>Log data</B> — IP address, access times, app interaction events (anonymous, used to improve the App).</Bullet>
+            <Bullet><B>Log data</B> — IP address and access times in our server logs, used only for security and to fix problems.</Bullet>
+            <Bullet>We do <B>NOT</B> use advertising identifiers, analytics SDKs or tracking across other apps and websites.</Bullet>
             <Bullet>We do <B>NOT</B> collect precise GPS location.</Bullet>
           </Section>
 
@@ -139,57 +143,51 @@ export default function PrivacyPolicyPage() {
               with your phone number and/or email address. You can sign in
               using:
             </Para>
-            <Bullet><B>Phone OTP</B> — a one-time password sent to your registered phone number</Bullet>
             <Bullet><B>Email & Password</B> — with bcrypt-hashed password storage</Bullet>
-            <Bullet><B>Google Sign-In</B> — via the secure Google OAuth flow</Bullet>
+            <Bullet><B>Phone OTP</B> — a one-time password sent by SMS to your phone number (when available)</Bullet>
+            <Bullet><B>Google Sign-In</B> — we receive your name, email address and profile photo from Google</Bullet>
+            <Bullet><B>Sign in with Apple</B> (iPhone) — we receive your name and email address, or an Apple private relay email if you choose to hide your email</Bullet>
             <Para>
-              You can update or delete your account information at any time
-              from the Profile section of the App, or by writing to us at{' '}
-              <ALink onPress={openMail}>{PRIVACY_EMAIL}</ALink>.
+              You can update your account information at any time from the
+              Profile section of the App, and delete your account from
+              Profile → <B>Delete my account</B>.
             </Para>
           </Section>
 
-          <Section number="5" title="Camera Permission">
+          <Section number="5" title="Device Permissions">
             <Para>
-              The App requests <B>Camera</B> access for the following purposes:
-            </Para>
-            <Bullet>Capture profile photos for your audition portfolio</Bullet>
-            <Bullet>Record audition videos directly in the App</Bullet>
-            <Para>
-              Camera access is <B>only used when you explicitly tap the camera
-              icon</B>. We never access the camera in the background. You can
-              revoke camera permission at any time through your device's
-              Settings → Apps → Alee Club → Permissions.
+              The App does <B>not</B> ask for access to your camera, microphone,
+              contacts, location or device storage. It only needs an internet
+              connection.
             </Para>
           </Section>
 
-          <Section number="6" title="Photos & Media Access">
+          <Section number="6" title="Photos You Choose to Upload">
             <Para>
-              The App requests <B>Photos</B> / <B>Media Library</B> access (or
-              READ_MEDIA_IMAGES / READ_MEDIA_VIDEO on Android 13+) for:
-            </Para>
-            <Bullet>Selecting existing photos from your gallery to upload to your portfolio</Bullet>
-            <Bullet>Selecting existing videos from your gallery to upload as audition clips</Bullet>
-            <Para>
-              Only the media files you specifically select are uploaded. We do
-              <B> NOT</B> scan your entire gallery, and we do NOT access any
-              media without your explicit selection.
+              When you add a profile, cover or portfolio photo, the App opens
+              your phone's system photo picker. Only the photos you
+              specifically select are uploaded. We do <B>NOT</B> scan or access
+              the rest of your gallery.
             </Para>
           </Section>
 
-          <Section number="7" title="Storage Permission">
-            <Para>
-              On older Android versions (Android 12 and below) the App requests
-              READ_EXTERNAL_STORAGE / WRITE_EXTERNAL_STORAGE permission for:
-            </Para>
-            <Bullet>Saving your downloaded participation certificates to your device</Bullet>
-            <Bullet>Saving your Alee ID card image when you tap the "Save" button</Bullet>
-            <Bullet>Caching App data for offline access</Bullet>
-            <Para>
-              On Android 13+ this permission is replaced by the scoped
-              READ_MEDIA_IMAGES / READ_MEDIA_VIDEO permissions described in
-              Section 6.
-            </Para>
+          <Section number="7" title="Data Retention & Account Deletion">
+            <Bullet>
+              You can delete your account at any time in the App: <B>Profile → Delete my account</B>.
+            </Bullet>
+            <Bullet>
+              If you no longer have the App, request deletion on our website at{' '}
+              <ALink onPress={() => Linking.openURL(DELETE_URL)}>{DELETE_URL.replace('https://', '')}</ALink>{' '}
+              or email <ALink onPress={openMail}>{PRIVACY_EMAIL}</ALink>. We complete these requests within 30 days.
+            </Bullet>
+            <Bullet>
+              When your account is deleted we remove your profile, photos,
+              ID documents, unpaid applications and notifications. For
+              registrations you have paid for, we keep only the payment
+              record (event, amount, date and transaction id) for accounting
+              and tax purposes, with your photos and contact details removed.
+            </Bullet>
+            <Bullet>Server backups are overwritten within 30 days.</Bullet>
           </Section>
 
           <Section number="8" title="Notifications">
@@ -201,6 +199,10 @@ export default function PrivacyPolicyPage() {
             <Bullet>Upcoming pageant deadlines and event reminders</Bullet>
             <Bullet>Announcements from organizers</Bullet>
             <Bullet>Important security or account-related alerts</Bullet>
+            <Para>
+              These notifications are shown inside the App. Emails are sent
+              only for account security, such as password reset codes.
+            </Para>
             <Para>
               You can disable notifications at any time through your device
               settings. Doing so will not affect your ability to use the rest
@@ -232,10 +234,19 @@ export default function PrivacyPolicyPage() {
               </ALink>.
             </Bullet>
             <Bullet>
-              <B>Anthropic Claude AI</B> — used for AI-powered profile scoring.
-              We send only the public portions of your profile (name, bio,
-              achievements, category) and never any private credentials or
-              payment data.
+              <B>Anthropic (Claude AI)</B> — only if you tap "Score my profile".
+              We send your bio, achievements, category, age, city, height and
+              number of portfolio photos. We never send your name, contact
+              details, photos, ID documents or payment data.
+            </Bullet>
+            <Bullet>
+              <B>Apple (Sign in with Apple)</B> — when you sign in with Apple. Subject to{' '}
+              <ALink onPress={() => Linking.openURL('https://www.apple.com/legal/privacy/')}>
+                Apple's Privacy Policy
+              </ALink>.
+            </Bullet>
+            <Bullet>
+              <B>SMS and email providers</B> — to deliver one-time passwords and password reset codes.
             </Bullet>
             <Bullet>
               <B>Cloud hosting partners</B> — our servers are hosted on
@@ -268,8 +279,9 @@ export default function PrivacyPolicyPage() {
 
           <Section number="11" title="Children's Privacy">
             <Para>
-              The App is intended for users aged <B>13 and above</B>. Many of
-              our pageants are designed for teens and kids.
+              Some of our pageants are for teens and kids. Children do not
+              create accounts on their own: a parent or legal guardian uses
+              their own account to register a child for a kids event.
             </Para>
             <Bullet>
               Participants under 18 years of age must register with the consent
@@ -277,8 +289,14 @@ export default function PrivacyPolicyPage() {
               terms on the child's behalf.
             </Bullet>
             <Bullet>
+              For every participant under 18, we record the parent or
+              guardian's name, phone number and consent with the application,
+              as required by the Digital Personal Data Protection Act, 2023.
+            </Bullet>
+            <Bullet>
               We do <B>NOT</B> knowingly collect personal information from
-              children under 13 without verifiable parental consent.
+              children under 13 without verifiable parental consent, and we
+              never use children's data for advertising or profiling.
             </Bullet>
             <Bullet>
               If you are a parent or guardian and believe your child under 13
@@ -296,7 +314,7 @@ export default function PrivacyPolicyPage() {
             <Para>You have the following rights regarding your personal data:</Para>
             <Bullet><B>Access</B> — view your data directly in the Profile section of the App</Bullet>
             <Bullet><B>Correction</B> — update your name, phone, email, city and profile info at any time</Bullet>
-            <Bullet><B>Deletion</B> — request deletion of your account by writing to us. We will delete your account within 30 days, except for payment receipts retained for tax compliance.</Bullet>
+            <Bullet><B>Deletion</B> — delete your account yourself in Profile → Delete my account, or ask us as described in Section 7.</Bullet>
             <Bullet><B>Portability</B> — request a copy of your data in a machine-readable format</Bullet>
             <Bullet><B>Withdraw consent</B> — sign out of the App and uninstall it at any time</Bullet>
             <Bullet><B>Object</B> — object to certain processing of your data (e.g., marketing emails — though we currently do not send marketing emails)</Bullet>
@@ -332,7 +350,7 @@ export default function PrivacyPolicyPage() {
               </View>
               <View style={styles.contactRow}>
                 <Ionicons name="location" size={16} color={theme.gold} />
-                <Text style={styles.contactTxt}>Bhubaneswar, Odisha, India</Text>
+                <Text style={styles.contactTxt}>Delhi / NCR, India</Text>
               </View>
             </View>
           </Section>

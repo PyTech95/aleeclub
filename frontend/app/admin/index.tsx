@@ -75,6 +75,7 @@ export default function AdminHome() {
           <ActionCard icon="card" title="Payments" sub="Transactions & revenue" onPress={() => router.push('/admin/payments')} testID="admin-payments-btn" />
           <ActionCard icon="person" title="Candidates" sub="Quick search & filter" onPress={() => router.push('/admin/candidates')} testID="admin-candidates-btn" />
           <ActionCard icon="image" title="Content & Videos" sub="Founder, reality, achievements" onPress={() => router.push('/admin/content')} testID="admin-content-btn" />
+          <ActionCard icon="trash" title="Deletion Requests" sub="Account deletion (website)" onPress={() => router.push('/admin/deletion-requests')} testID="admin-deletion-btn" />
         </View>
       </ScrollView>
     </View>

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TextInput, TouchableOpacity, Alert, Platform, KeyboardAvoidingView, Linking,
+  View, Text, StyleSheet, ScrollView, TextInput, TouchableOpacity, Alert, Platform, KeyboardAvoidingView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -10,6 +10,12 @@ import { api } from '../../src/api';
 import { useAuth } from '../../src/context/AuthContext';
 import { theme } from '../../src/theme';
 import GoldButton from '../../src/components/GoldButton';
+import { openRazorpayCheckout } from '../../src/utils/razorpay';
+
+const notify = (title: string, msg: string) => {
+  if (Platform.OS === 'web') window.alert(`${title}\n\n${msg}`);
+  else Alert.alert(title, msg);
+};
 
 export default function Apply() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -18,7 +24,9 @@ export default function Apply() {
   const [event, setEvent] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [step, setStep] = useState<'form' | 'pay' | 'done'>('form');
-  const [form, setForm] = useState({ full_name: '', phone: '', city: '' });
+  const [form, setForm] = useState({ full_name: '', phone: '', city: '', age: '', gender: '', guardian_name: '', guardian_phone: '' });
+  const [consent, setConsent] = useState(false);
+  const [devMockOrder, setDevMockOrder] = useState<any>(null);
   const [createdApp, setCreatedApp] = useState<any>(null);
 
   useEffect(() => {
@@ -27,34 +35,49 @@ export default function Apply() {
 
   useEffect(() => {
     if (user) setForm((f) => ({
+      ...f,
       full_name: f.full_name || user.name || '',
       phone: f.phone || user.phone || '',
       city: f.city || user.city || '',
+      age: f.age || (user.age ? String(user.age) : ''),
     }));
   }, [user]);
 
+  const ageNum = parseInt(form.age, 10);
+  const isMinor = !isNaN(ageNum) && ageNum < 18;
+
   const submit = async () => {
-    if (!form.full_name || !form.phone || !form.city) {
-      Alert.alert('Required', 'Please fill name, phone and city.'); return;
+    if (!form.full_name || !form.phone || !form.city || !form.age) {
+      notify('Required', 'Please fill name, age, phone and city.'); return;
+    }
+    if (isNaN(ageNum) || ageNum < 1 || ageNum > 100) { notify('Age', 'Please enter a valid age.'); return; }
+    if (event.min_age != null && event.max_age != null && (ageNum < event.min_age || ageNum > event.max_age)) {
+      notify('Not eligible', `This event is for ages ${event.min_age}–${event.max_age}.`); return;
+    }
+    if (isMinor && (!form.guardian_name.trim() || !form.guardian_phone.trim() || !consent)) {
+      notify('Parent / guardian consent', 'For participants under 18, a parent or guardian must enter their name and phone number and give consent.'); return;
     }
     setLoading(true);
     try {
       const { data } = await api.post('/applications', {
         event_id: id,
         full_name: form.full_name,
-        age: user?.age || 18,
-        gender: 'any',
+        age: ageNum,
+        gender: event.gender && event.gender !== 'any' ? event.gender : (form.gender || 'any'),
         city: form.city,
         phone: form.phone,
         photos: [],
         videos: [],
         is_draft: false,
+        guardian_name: isMinor ? form.guardian_name.trim() : '',
+        guardian_phone: isMinor ? form.guardian_phone.trim() : '',
+        guardian_consent: isMinor ? consent : false,
       });
       setCreatedApp(data);
       if (data.fee > 0 && data.payment_status !== 'paid') setStep('pay');
       else setStep('done');
     } catch (e: any) {
-      Alert.alert('Error', e?.response?.data?.detail || 'Submission failed');
+      notify('Error', e?.response?.data?.detail || 'Submission failed');
     } finally { setLoading(false); }
   };
 
@@ -62,76 +85,23 @@ export default function Apply() {
     setLoading(true);
     try {
       const { data: order } = await api.post('/payments/create-order', { application_id: createdApp.id });
-
-      // If backend is in mock mode (no Razorpay keys), short-circuit to mock verify
-      if (order.mock) {
-        await api.post('/payments/verify', { application_id: createdApp.id, mock: true });
-        setStep('done');
-        return;
-      }
-
-      // Real Razorpay flow
-      if (Platform.OS === 'web') {
-        // load checkout.js on demand
-        const w: any = (globalThis as any).window;
-        if (!w.Razorpay) {
-          await new Promise<void>((resolve, reject) => {
-            const s = w.document.createElement('script');
-            s.src = 'https://checkout.razorpay.com/v1/checkout.js';
-            s.onload = () => resolve();
-            s.onerror = () => reject(new Error('Failed to load Razorpay'));
-            w.document.body.appendChild(s);
-          });
-        }
-        await new Promise<void>((resolve, reject) => {
-          const rzp = new w.Razorpay({
-            key: order.key_id,
-            amount: order.amount,
-            currency: 'INR',
-            name: 'Alee Club',
-            description: `${event.title} – Registration`,
-            order_id: order.order_id,
-            prefill: { name: createdApp.full_name, contact: createdApp.phone },
-            theme: { color: '#D4AF37' },
-            handler: async (resp: any) => {
-              try {
-                await api.post('/payments/verify', {
-                  application_id: createdApp.id,
-                  razorpay_order_id: resp.razorpay_order_id,
-                  razorpay_payment_id: resp.razorpay_payment_id,
-                  razorpay_signature: resp.razorpay_signature,
-                });
-                setStep('done');
-                resolve();
-              } catch (e: any) {
-                Alert.alert('Verification failed', e?.response?.data?.detail || 'Payment could not be verified');
-                reject(e);
-              }
-            },
-            modal: { ondismiss: () => reject(new Error('cancelled')) },
-          });
-          rzp.open();
-        }).catch(() => {});
-      } else {
-        // Native: open Razorpay hosted checkout in browser
-        const url = `https://api.razorpay.com/v1/checkout/embedded?key_id=${order.key_id}&order_id=${order.order_id}&amount=${order.amount}&currency=INR&name=Alee%20Club`;
-        await Linking.openURL(url);
-        Alert.alert('Complete payment', 'Finish payment in the browser, then return here and tap "I have paid".', [
-          { text: 'I have paid', onPress: async () => {
-            // For native we cannot get the signature back without deep links — call verify with mock=false but no signature; backend will reject.
-            // As a graceful fallback, mark as paid via mock to keep UX working until native SDK is added.
-            try {
-              await api.post('/payments/verify', { application_id: createdApp.id, mock: true });
-              setStep('done');
-            } catch (e: any) {
-              Alert.alert('Error', e?.response?.data?.detail || 'Verification failed');
-            }
-          } },
-          { text: 'Cancel', style: 'cancel' },
-        ]);
-      }
+      if (order.mode === 'dev_mock') { setDevMockOrder(order); return; }
+      const result = await openRazorpayCheckout(order);
+      if (!result) return; // user closed the checkout
+      await api.post('/payments/verify', { application_id: createdApp.id, ...result });
+      setStep('done');
     } catch (e: any) {
-      Alert.alert('Payment Error', e?.response?.data?.detail || e?.message || 'Payment failed');
+      notify('Payment not completed', e?.response?.data?.detail || e?.message || 'Please try again.');
+    } finally { setLoading(false); }
+  };
+
+  const simulateDevPayment = async () => {
+    setLoading(true);
+    try {
+      await api.post('/payments/verify', { application_id: createdApp.id, razorpay_order_id: devMockOrder.order_id });
+      setStep('done');
+    } catch (e: any) {
+      notify('Error', e?.response?.data?.detail || 'Verification failed');
     } finally { setLoading(false); }
   };
 
@@ -165,10 +135,39 @@ export default function Apply() {
 
               <Text style={styles.label}>Full Name</Text>
               <TextInput value={form.full_name} onChangeText={(t) => setForm({ ...form, full_name: t })} placeholder="Your name" placeholderTextColor={theme.textMuted} style={styles.input} testID="reg-name" />
+              <Text style={styles.label}>Age</Text>
+              <TextInput value={form.age} onChangeText={(t) => setForm({ ...form, age: t.replace(/[^0-9]/g, '') })} placeholder={`${event.min_age ?? ''}–${event.max_age ?? ''}`} keyboardType="number-pad" maxLength={3} placeholderTextColor={theme.textMuted} style={styles.input} testID="reg-age" />
+              {(!event.gender || event.gender === 'any') && (
+                <>
+                  <Text style={styles.label}>Gender</Text>
+                  <View style={styles.chipRow}>
+                    {[['female', 'Female'], ['male', 'Male'], ['other', 'Other']].map(([v, l]) => (
+                      <TouchableOpacity key={v} onPress={() => setForm({ ...form, gender: v })} style={[styles.chip, form.gender === v && styles.chipActive]}>
+                        <Text style={[styles.chipTxt, form.gender === v && styles.chipTxtActive]}>{l}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </>
+              )}
               <Text style={styles.label}>Contact Number</Text>
               <TextInput value={form.phone} onChangeText={(t) => setForm({ ...form, phone: t })} placeholder="+91 98765 43210" keyboardType="phone-pad" placeholderTextColor={theme.textMuted} style={styles.input} testID="reg-phone" />
               <Text style={styles.label}>City</Text>
-              <TextInput value={form.city} onChangeText={(t) => setForm({ ...form, city: t })} placeholder="Mumbai" placeholderTextColor={theme.textMuted} style={styles.input} testID="reg-city" />
+              <TextInput value={form.city} onChangeText={(t) => setForm({ ...form, city: t })} placeholder="Delhi" placeholderTextColor={theme.textMuted} style={styles.input} testID="reg-city" />
+
+              {isMinor && (
+                <View style={styles.guardianCard}>
+                  <Text style={styles.guardianTitle}>Parent / Guardian</Text>
+                  <Text style={styles.guardianSub}>Participants under 18 must be registered with the consent of a parent or legal guardian.</Text>
+                  <Text style={styles.label}>Parent / Guardian Name</Text>
+                  <TextInput value={form.guardian_name} onChangeText={(t) => setForm({ ...form, guardian_name: t })} placeholder="Full name" placeholderTextColor={theme.textMuted} style={styles.input} testID="reg-guardian-name" />
+                  <Text style={styles.label}>Parent / Guardian Phone</Text>
+                  <TextInput value={form.guardian_phone} onChangeText={(t) => setForm({ ...form, guardian_phone: t })} placeholder="98765 43210" keyboardType="phone-pad" placeholderTextColor={theme.textMuted} style={styles.input} testID="reg-guardian-phone" />
+                  <TouchableOpacity onPress={() => setConsent(!consent)} style={styles.consentRow} testID="reg-guardian-consent">
+                    <Ionicons name={consent ? 'checkbox' : 'square-outline'} size={22} color={theme.gold} />
+                    <Text style={styles.consentTxt}>I am the parent / legal guardian of this participant. I consent to this registration and to Alee Club processing their details as described in the Privacy Policy.</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
 
               <View style={styles.priceCard}>
                 <LinearGradient colors={['rgba(212,175,55,0.15)', 'rgba(212,175,55,0.02)']} style={StyleSheet.absoluteFill} />
@@ -200,8 +199,17 @@ export default function Apply() {
                 </View>
                 <Text style={styles.methodSub}>UPI · Cards · Netbanking · Wallets</Text>
               </View>
-              <Text style={styles.mockNote}>Powered by Razorpay (Test Mode). You'll be redirected to a secure payment page.</Text>
-              <GoldButton title="Pay with Razorpay" onPress={completePayment} loading={loading} testID="complete-pay" />
+              {devMockOrder ? (
+                <>
+                  <Text style={styles.mockNote}>DEVELOPER TEST MODE — the server has PAYMENTS_DEV_MOCK on. This never appears in production.</Text>
+                  <GoldButton title="Simulate Payment" onPress={simulateDevPayment} loading={loading} testID="complete-pay" />
+                </>
+              ) : (
+                <>
+                  <Text style={styles.mockNote}>Payments are processed securely by Razorpay. We never see your card, UPI or bank details.</Text>
+                  <GoldButton title="Pay with Razorpay" onPress={completePayment} loading={loading} testID="complete-pay" />
+                </>
+              )}
             </>
           )}
 
@@ -240,6 +248,16 @@ const styles = StyleSheet.create({
   eventMeta: { color: theme.textSecondary, fontSize: 12, marginTop: 4 },
   label: { color: theme.textSecondary, fontSize: 11, letterSpacing: 1.5, fontWeight: '600', marginBottom: 6, textTransform: 'uppercase', marginTop: 10 },
   input: { backgroundColor: 'rgba(255,255,255,0.04)', borderWidth: 1, borderColor: theme.border, borderRadius: 12, padding: 14, color: theme.white, fontSize: 15, marginBottom: 6 },
+  chipRow: { flexDirection: 'row', gap: 8, marginBottom: 6 },
+  chip: { paddingVertical: 10, paddingHorizontal: 16, borderRadius: 20, borderWidth: 1, borderColor: theme.border },
+  chipActive: { borderColor: theme.gold, backgroundColor: 'rgba(212,175,55,0.12)' },
+  chipTxt: { color: theme.textSecondary, fontSize: 13 },
+  chipTxtActive: { color: theme.gold, fontWeight: '700' },
+  guardianCard: { marginTop: 16, padding: 16, borderRadius: 16, borderWidth: 1, borderColor: theme.borderGold, backgroundColor: 'rgba(212,175,55,0.05)' },
+  guardianTitle: { color: theme.gold, fontSize: 14, fontWeight: '700', letterSpacing: 0.5 },
+  guardianSub: { color: theme.textSecondary, fontSize: 12, marginTop: 4, lineHeight: 17 },
+  consentRow: { flexDirection: 'row', gap: 10, alignItems: 'flex-start', marginTop: 12 },
+  consentTxt: { flex: 1, color: theme.textSecondary, fontSize: 12, lineHeight: 17 },
   priceCard: { borderRadius: 18, padding: 18, borderWidth: 1, borderColor: theme.borderGold, marginVertical: 18, overflow: 'hidden' },
   priceEyebrow: { color: theme.gold, fontSize: 10, letterSpacing: 2.5, fontWeight: '700' },
   priceOld: { color: theme.textMuted, fontSize: 16, textDecorationLine: 'line-through', paddingBottom: 6 },

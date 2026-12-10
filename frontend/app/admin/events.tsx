@@ -126,7 +126,7 @@ export default function AdminEvents() {
             <ScrollView contentContainerStyle={{ padding: 20 }}>
               {[
                 ['title', 'Title'], ['subtitle', 'Subtitle'], ['description', 'Description', true],
-                ['category', 'Category (miss-teen/mr-india/kids/mrs)'], ['city', 'City'], ['venue', 'Venue'],
+                ['category', 'Category (miss-teen/mr-teen/mr-india/kids/mrs)'], ['city', 'City'], ['venue', 'Venue'],
                 ['min_age', 'Min age', false, 'numeric'], ['max_age', 'Max age', false, 'numeric'],
                 ['gender', 'Gender (male/female/any)'], ['fee', 'Regular Fee (INR)', false, 'numeric'],
                 ['early_bird_fee', 'Early Bird Fee (INR)', false, 'numeric'],
