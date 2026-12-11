@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Signing in… | Alee Club</title>
+</head>
+<body style="font-family:system-ui,sans-serif;text-align:center;padding-top:20vh;color:#555">
+<p>Signing you in…</p>
+<script>
+(function () {
+  // Google redirects here with #id_token=...&state=... (see src/utils/googleAuth.ts)
+  var h = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+  var q = new URLSearchParams(window.location.search);
+  var expected = sessionStorage.getItem('aleeclub_g_state');
+  sessionStorage.removeItem('aleeclub_g_state');
+  var err = h.get('error') || q.get('error');
+  var token = h.get('id_token');
+  if (err) {
+    sessionStorage.setItem('aleeclub_g_error', err);
+  } else if (!token || !expected || h.get('state') !== expected) {
+    sessionStorage.setItem('aleeclub_g_error', 'invalid_state');
+  } else {
+    sessionStorage.setItem('aleeclub_g_id_token', token);
+  }
+  window.location.replace('/auth/login');
+})();
+</script>
+</body>
+</html>
