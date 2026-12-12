@@ -19,7 +19,7 @@ curl -fsSL "https://codeload.github.com/PyTech95/aleeclub/tar.gz/refs/heads/$BRA
 [ -f src/website/index.html ] || { echo "STOP: website not found on $BRANCH"; exit 1; }
 rm -rf html.new && cp -r src/website html.new
 # nginx config for inside the container (old .php redirects included)
-sed -e 's/server_name .*/server_name _;/' -e 's#root .*#root /usr/share/nginx/html;#' \
+sed -e 's/server_name .*/server_name _;/' -e 's#root .*#root /usr/share/nginx/html; absolute_redirect off;#' \
     -e '/listen \[::\]:80;/d' src/website/deploy/nginx-aleeclub-site.conf > site.conf
 rm -rf html.new/deploy src
 rm -rf html.old; [ -d html ] && mv html html.old; mv html.new html
