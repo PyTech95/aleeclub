@@ -101,6 +101,11 @@ jobs:
           for d in "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
             mkdir -p "$d"; cp "$OUT_DIR/profile.mobileprovision" "$d/$PROFILE_UUID.mobileprovision"
           done
+          security cms -D -i "$OUT_DIR/profile.mobileprovision" > "$RUNNER_TEMP/profile.plist"
+          for k in Name UUID TeamIdentifier:0 Platform:0 ExpirationDate Entitlements:application-identifier Entitlements:aps-environment; do
+            echo "$k = $(/usr/libexec/PlistBuddy -c "Print :$k" "$RUNNER_TEMP/profile.plist")"
+          done
+          ls -la "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
           echo "SIGN_KEYCHAIN=$KC" >> "$GITHUB_ENV"
 
       - name: Set manual signing on the app target
@@ -121,7 +126,8 @@ jobs:
               s["DEVELOPMENT_TEAM"] = ENV["APPLE_TEAM_ID"]
               s["CODE_SIGN_IDENTITY"] = "Apple Distribution"
               s["CODE_SIGN_IDENTITY[sdk=iphoneos*]"] = "Apple Distribution"
-              s["PROVISIONING_PROFILE_SPECIFIER"] = ENV["PROFILE_NAME"]
+              s["PROVISIONING_PROFILE_SPECIFIER"] = ENV["PROFILE_UUID"]
+              s["PROVISIONING_PROFILE"] = ENV["PROFILE_UUID"]
             end
             ta = (proj.root_object.attributes["TargetAttributes"] ||= {})
             (ta[t.uuid] ||= {}).merge!("ProvisioningStyle" => "Manual", "DevelopmentTeam" => ENV["APPLE_TEAM_ID"])
@@ -143,7 +149,7 @@ jobs:
       - name: Export, sign for App Store and upload to App Store Connect
         working-directory: frontend/ios
         run: |
-          sed -e "s/__TEAM_ID__/$APPLE_TEAM_ID/" -e "s/__PROFILE_NAME__/$PROFILE_NAME/" ../../.github/ios/ExportOptions.plist > "$RUNNER_TEMP/ExportOptions.plist"
+          sed -e "s/__TEAM_ID__/$APPLE_TEAM_ID/" -e "s/__PROFILE_NAME__/$PROFILE_UUID/" ../../.github/ios/ExportOptions.plist > "$RUNNER_TEMP/ExportOptions.plist"
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/AleeClub.xcarchive" \
             -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/export" \
             -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8" \
