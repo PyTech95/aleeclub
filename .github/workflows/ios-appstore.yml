@@ -1,10 +1,8 @@
 # Builds the iOS app on a GitHub-hosted Mac (no Expo/EAS) and uploads it to App Store Connect / TestFlight.
 #
-# Repository secrets needed (Settings -> Secrets and variables -> Actions):
-#   APPLE_TEAM_ID       10-character Apple Developer Team ID
-#   ASC_KEY_ID          App Store Connect API key ID (Admin or App Manager role)
-#   ASC_ISSUER_ID       App Store Connect API issuer ID
-#   ASC_KEY_P8          full text of the AuthKey_XXXX.p8 file
+# One repository secret is needed (Settings -> Secrets and variables -> Actions):
+#   ASC_KEY_P8          full text of the AuthKey_UY3XR9HQ7C.p8 file
+# Team ID, key ID and issuer ID are not secret on their own and are set below.
 #
 # Start it from the Actions tab ("Run workflow") or by changing .github/ios/trigger.
 name: iOS App Store build
@@ -24,7 +22,9 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 90
     env:
-      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APPLE_TEAM_ID: B38XS68W4W
+      ASC_KEY_ID: UY3XR9HQ7C
+      ASC_ISSUER_ID: c65ab95e-1501-4eb2-8008-46bb490fbd81
       IOS_BUILD_NUMBER: ${{ github.run_number }}
       EXPO_PUBLIC_BACKEND_URL: https://api.aleeclub.online
       EXPO_PUBLIC_WEB_URL: https://app.aleeclub.online
@@ -39,12 +39,10 @@ jobs:
 
       - name: Check secrets
         run: |
-          for v in APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8; do
+          for v in ASC_KEY_P8; do
             if [ -z "${!v}" ]; then echo "::error::Missing repository secret $v"; exit 1; fi
           done
         env:
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
 
       - name: Select newest Xcode
@@ -70,7 +68,6 @@ jobs:
 
       - name: Write App Store Connect API key
         env:
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: |
           mkdir -p "$RUNNER_TEMP/keys"
@@ -78,9 +75,6 @@ jobs:
 
       - name: Archive
         working-directory: frontend/ios
-        env:
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: |
           WS=$(ls -d *.xcworkspace | head -1); SCHEME="${WS%.xcworkspace}"
           echo "Workspace $WS, scheme $SCHEME, build $IOS_BUILD_NUMBER"
@@ -96,9 +90,6 @@ jobs:
 
       - name: Export, sign for App Store and upload to App Store Connect
         working-directory: frontend/ios
-        env:
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: |
           sed "s/__TEAM_ID__/$APPLE_TEAM_ID/" ../../.github/ios/ExportOptions.plist > "$RUNNER_TEMP/ExportOptions.plist"
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/AleeClub.xcarchive" \
