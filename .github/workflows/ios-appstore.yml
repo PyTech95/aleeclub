@@ -80,6 +80,7 @@ jobs:
       - name: Check App Store Connect API key
         env:
           KEY_PATH: ${{ runner.temp }}/keys/AuthKey_${{ env.ASC_KEY_ID }}.p8
+          OTHER_KEY_IDS: 6FXFKCT55Q,9G9UAQ425Y,D6PSCX332Z,HZ5692Q7RY,P34RRZM946,UG63ZXC28F,XL98NJ5DXP
         run: node ../.github/ios/check-asc-key.mjs
 
       - name: Archive
