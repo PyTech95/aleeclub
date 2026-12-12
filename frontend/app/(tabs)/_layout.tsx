@@ -12,7 +12,7 @@ export default function TabsLayout() {
         headerShown: false,
         tabBarActiveTintColor: theme.gold,
         tabBarInactiveTintColor: theme.textMuted,
-        tabBarLabelStyle: { fontSize: 10, letterSpacing: 1.5, fontWeight: '600', textTransform: 'uppercase' },
+        tabBarLabelStyle: { fontSize: 9.5, letterSpacing: 0.6, fontWeight: '600', textTransform: 'uppercase' },
         tabBarStyle: {
           position: 'absolute',
           backgroundColor: Platform.OS === 'web' ? theme.tabBar : 'transparent',
@@ -44,6 +44,15 @@ export default function TabsLayout() {
           title: 'Events',
           tabBarIcon: ({ color, focused }) => (
             <TabIcon name="calendar-outline" activeName="calendar" color={color} focused={focused} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="spotlight"
+        options={{
+          title: 'Stars',
+          tabBarIcon: ({ color, focused }) => (
+            <TabIcon name="star-outline" activeName="star" color={color} focused={focused} />
           ),
         }}
       />

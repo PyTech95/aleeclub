@@ -2,8 +2,10 @@
 import React from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Switch, Modal, Platform, Alert,
-  RefreshControl, ActivityIndicator, KeyboardAvoidingView, TextInputProps, StyleProp, ViewStyle,
+  RefreshControl, ActivityIndicator, KeyboardAvoidingView, TextInputProps, StyleProp, ViewStyle, Image,
 } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
+import { api } from '../api';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -271,3 +273,84 @@ const s = themed(() => ({
   sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 },
   sheetTitle: { color: theme.white, fontSize: 20, fontFamily: font.heading },
 }));
+
+// ---------- Date/time in Indian time (admin types "2027-01-31 18:00") ----------
+export function toIstInput(iso?: string): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  const ist = new Date(d.getTime() + 330 * 60000);
+  return ist.toISOString().slice(0, 16).replace('T', ' ');
+}
+
+/** "2027-01-31 18:00" (IST) → "2027-01-31T18:00" (the server reads zone-less times as IST). '' stays ''. */
+export function fromIstInput(v: string): string {
+  const t = (v || '').trim();
+  if (!t) return '';
+  const m = /^(\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}):(\d{2}))?$/.exec(t);
+  if (!m) return t; // let the server explain what's wrong
+  return `${m[1]}T${(m[2] || '00').padStart(2, '0')}:${m[3] || '00'}`;
+}
+
+export function fmtIst(iso?: string): string {
+  const v = toIstInput(iso);
+  return v ? `${v} IST` : '';
+}
+
+// ---------- Images ----------
+const API_BASE = (process.env.EXPO_PUBLIC_BACKEND_URL || '').replace(/\/+$/, '');
+export const imgSrc = (u?: string) => (!u ? '' : u.startsWith('/api/') ? `${API_BASE}${u}` : u);
+
+export async function pickImage(aspect?: [number, number]): Promise<string | null> {
+  if (Platform.OS !== 'web') {
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) { notify('Permission needed', 'Allow photo access to choose an image.'); return null; }
+  }
+  const res = await ImagePicker.launchImageLibraryAsync({
+    mediaTypes: ['images'], quality: 0.6, base64: true, allowsEditing: !!aspect, aspect,
+  });
+  if (res.canceled || !res.assets?.[0]) return null;
+  const a = res.assets[0];
+  if (a.base64) return `data:${a.mimeType || 'image/jpeg'};base64,${a.base64}`;
+  return a.uri?.startsWith('data:') ? a.uri : null;
+}
+
+export function ImageField({ label, value, onChange, aspect, round }: { label: string; value?: string; onChange: (v: string) => void; aspect?: [number, number]; round?: boolean }) {
+  return (
+    <View style={{ marginBottom: 14 }}>
+      <Text style={s.label}>{label}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        {value ? (
+          <Image source={{ uri: imgSrc(value) }} style={{ width: round ? 64 : 96, height: 64, borderRadius: round ? 32 : 10, backgroundColor: fg(0.05) }} />
+        ) : (
+          <View style={{ width: round ? 64 : 96, height: 64, borderRadius: round ? 32 : 10, backgroundColor: fg(0.05), alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name="image-outline" size={22} color={theme.textMuted} />
+          </View>
+        )}
+        <Btn small kind="ghost" icon="cloud-upload-outline" title={value ? 'Change' : 'Upload'} onPress={async () => { const v = await pickImage(aspect); if (v) onChange(v); }} />
+        {value ? <Btn small kind="danger" title="Remove" onPress={() => onChange('')} /> : null}
+      </View>
+    </View>
+  );
+}
+
+export function Check({ on, onPress, label, sub }: { on: boolean; onPress: () => void; label: string; sub?: string }) {
+  return (
+    <TouchableOpacity onPress={onPress} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 }}>
+      <Ionicons name={on ? 'checkbox' : 'square-outline'} size={20} color={theme.gold} />
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: theme.white, fontSize: 14 }}>{label}</Text>
+        {sub ? <Text style={{ color: theme.textMuted, fontSize: 11, marginTop: 2 }}>{sub}</Text> : null}
+      </View>
+    </TouchableOpacity>
+  );
+}
+
+/** Event picker used across the audition admin pages. */
+export function useEvents() {
+  const [events, setEvents] = React.useState<any[]>([]);
+  React.useEffect(() => {
+    api.get('/events').then((r) => setEvents(r.data || [])).catch(() => {});
+  }, []);
+  return events;
+}

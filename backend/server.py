@@ -429,6 +429,11 @@ class ApplicationCreate(BaseModel):
     guardian_name: Optional[str] = ""
     guardian_phone: Optional[str] = ""
     guardian_consent: bool = False
+    # Optional: agree to appear (name, city, photo) in public voting and results
+    public_consent: bool = False
+    stage_name: Optional[str] = ""
+    # "self" or "child" (a parent registering their child)
+    registering_for: Optional[str] = "self"
 
 
 class ApplicationUpdateStatus(BaseModel):
@@ -843,8 +848,14 @@ async def _delete_user_data(uid: str) -> None:
             "user_deleted": True, "photos": [], "videos": [], "id_document": "",
             "phone": "", "bio": "", "achievements": "", "guardian_phone": "",
             "full_name": "Deleted user", "user_name": "Deleted user",
+            "public_consent": False, "public_photo_url": "", "stage_name": "",
         }},
     )
+    app_ids = await db.applications.distinct("id", {"user_id": uid})
+    if app_ids:
+        await db.polls.update_many({}, {"$pull": {"candidates": {"application_id": {"$in": app_ids}}}})
+    await db.push_tokens.delete_many({"user_id": uid})
+    await db.votes.delete_many({"user_id": uid})
     await db.applications.delete_many({"user_id": uid, "payment_status": {"$ne": "paid"}})
     await db.notifications.delete_many({"user_id": uid})
     await db.users.delete_one({"id": uid})
@@ -976,8 +987,10 @@ async def create_application(body: ApplicationCreate, user: dict = Depends(get_c
     if not event:
         raise HTTPException(404, "Event not found")
     # prevent duplicate non-draft applications
+    # One entry per person per event. A parent may register more than one child, so match on the name too.
     existing = await db.applications.find_one({
-        "user_id": user["id"], "event_id": body.event_id, "is_draft": False
+        "user_id": user["id"], "event_id": body.event_id, "is_draft": False,
+        "full_name": {"$regex": f"^{re.escape(body.full_name.strip())}$", "$options": "i"},
     })
     if existing and not body.is_draft:
         raise HTTPException(400, "You've already applied to this event")
@@ -1019,6 +1032,10 @@ async def create_application(body: ApplicationCreate, user: dict = Depends(get_c
         "guardian_phone": (body.guardian_phone or "").strip(),
         "guardian_consent": bool(body.guardian_consent),
         "guardian_consent_at": now_iso() if body.guardian_consent else None,
+        "public_consent": bool(body.public_consent),
+        "stage_name": (body.stage_name or "").strip()[:60],
+        "registering_for": "child" if body.registering_for == "child" else "self",
+        "round_key": ((event.get("rounds") or [{}])[0].get("key") or "registration"),
         "is_draft": body.is_draft,
         "status": "draft" if body.is_draft else "applied",
         "payment_status": "pending" if effective_fee > 0 else "free",
@@ -1644,6 +1661,7 @@ async def admin_broadcast(req: BroadcastReq, admin: dict = Depends(require_admin
     } for uid in uids]
     if docs:
         await db.notifications.insert_many(docs)
+        asyncio.create_task(_safe_push(uids, req.title.strip(), req.body.strip(), {"link": ""}))
     rec = {"id": str(uuid.uuid4()), "title": req.title.strip(), "body": req.body.strip(), "audience": req.audience,
            "event_id": req.event_id, "sent": len(docs), "sent_by": admin.get("name") or admin.get("email"),
            "created_at": now_iso()}
@@ -2232,6 +2250,1246 @@ async def remove_star(idx: int, user: dict = Depends(require_admin)):
         arr.pop(idx)
         await db.settings.update_one({"_id": "site"}, {"$set": {"star_achievements": arr}}, upsert=True)
     return {"ok": True, "count": len(arr)}
+
+
+# ======================================================================================
+# Audition platform: rounds & audition slots, event updates, free fan voting, results,
+# star stories, home banners, scheduled campaigns and push notifications.
+# Everything here is additive: no existing endpoint changes shape.
+# ======================================================================================
+from fastapi.responses import Response  # noqa: E402
+
+IST = timezone(timedelta(hours=5, minutes=30))
+
+# ---- Push notifications (optional; nothing is sent until configured) ----
+# Android: Firebase Cloud Messaging HTTP v1. Put the Firebase service-account JSON on the server and
+#          point FCM_SERVICE_ACCOUNT_FILE at it (or paste the JSON into FCM_SERVICE_ACCOUNT_JSON).
+# iOS:     Apple Push Notification service with a .p8 key: APNS_KEY_FILE, APNS_KEY_ID, APNS_TEAM_ID,
+#          APNS_TOPIC (bundle id, default net.aleeclub.app). Needs the `h2` package.
+FCM_SERVICE_ACCOUNT_FILE = os.environ.get('FCM_SERVICE_ACCOUNT_FILE', '').strip()
+FCM_SERVICE_ACCOUNT_JSON = os.environ.get('FCM_SERVICE_ACCOUNT_JSON', '').strip()
+APNS_KEY_FILE = os.environ.get('APNS_KEY_FILE', '').strip()
+APNS_KEY_ID = os.environ.get('APNS_KEY_ID', '').strip()
+APNS_TEAM_ID = os.environ.get('APNS_TEAM_ID', '').strip()
+APNS_TOPIC = os.environ.get('APNS_TOPIC', 'net.aleeclub.app').strip()
+APNS_SANDBOX = _env_bool('APNS_SANDBOX', False)
+SCHEDULER_ENABLED = _env_bool('SCHEDULER_ENABLED', True)
+
+_fcm_cache: dict = {}
+
+
+def _fcm_account() -> Optional[dict]:
+    import json as _json
+    if _fcm_cache.get("account") is not None:
+        return _fcm_cache["account"] or None
+    acc = {}
+    try:
+        if FCM_SERVICE_ACCOUNT_JSON:
+            acc = _json.loads(FCM_SERVICE_ACCOUNT_JSON)
+        elif FCM_SERVICE_ACCOUNT_FILE:
+            with open(FCM_SERVICE_ACCOUNT_FILE) as f:
+                acc = _json.load(f)
+    except Exception as e:
+        logger.warning(f"FCM service account unreadable: {e}")
+        acc = {}
+    _fcm_cache["account"] = acc
+    return acc or None
+
+
+def push_enabled() -> dict:
+    return {"android": bool(_fcm_account()), "ios": bool(APNS_KEY_FILE and APNS_KEY_ID and APNS_TEAM_ID)}
+
+
+async def _fcm_token(http) -> Optional[str]:
+    acc = _fcm_account()
+    if not acc:
+        return None
+    if _fcm_cache.get("token") and _fcm_cache.get("exp", 0) > time.time() + 60:
+        return _fcm_cache["token"]
+    now = int(time.time())
+    assertion = jwt.encode({
+        "iss": acc["client_email"], "scope": "https://www.googleapis.com/auth/firebase.messaging",
+        "aud": "https://oauth2.googleapis.com/token", "iat": now, "exp": now + 3600,
+    }, acc["private_key"], algorithm="RS256")
+    r = await http.post("https://oauth2.googleapis.com/token", data={
+        "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer", "assertion": assertion})
+    if r.status_code != 200:
+        logger.warning(f"FCM auth failed: {r.status_code} {r.text[:200]}")
+        return None
+    _fcm_cache["token"] = r.json()["access_token"]
+    _fcm_cache["exp"] = now + int(r.json().get("expires_in", 3600))
+    return _fcm_cache["token"]
+
+
+def _apns_jwt() -> Optional[str]:
+    if not (APNS_KEY_FILE and APNS_KEY_ID and APNS_TEAM_ID):
+        return None
+    if _fcm_cache.get("apns") and _fcm_cache.get("apns_at", 0) > time.time() - 3000:
+        return _fcm_cache["apns"]
+    try:
+        with open(APNS_KEY_FILE) as f:
+            key = f.read()
+        tok = jwt.encode({"iss": APNS_TEAM_ID, "iat": int(time.time())}, key, algorithm="ES256",
+                         headers={"kid": APNS_KEY_ID})
+    except Exception as e:
+        logger.warning(f"APNs key unreadable: {e}")
+        return None
+    _fcm_cache["apns"], _fcm_cache["apns_at"] = tok, time.time()
+    return tok
+
+
+async def send_push(user_ids: list, title: str, body: str, data: Optional[dict] = None) -> int:
+    """Best-effort push to every registered device of these users. Returns devices reached."""
+    cfg = push_enabled()
+    if not (cfg["android"] or cfg["ios"]) or not user_ids:
+        return 0
+    import httpx
+    data = {k: str(v) for k, v in (data or {}).items() if v is not None}
+    tokens = await db.push_tokens.find({"user_id": {"$in": list(user_ids)}}, {"_id": 0}).to_list(200000)
+    sent = 0
+    dead: list = []
+    sem = asyncio.Semaphore(20)
+    async with httpx.AsyncClient(timeout=15) as http:
+        fcm = await _fcm_token(http) if cfg["android"] else None
+        project = (_fcm_account() or {}).get("project_id")
+
+        async def one_fcm(t):
+            nonlocal sent
+            async with sem:
+                r = await http.post(
+                    f"https://fcm.googleapis.com/v1/projects/{project}/messages:send",
+                    headers={"Authorization": f"Bearer {fcm}"},
+                    json={"message": {"token": t["token"], "notification": {"title": title, "body": body[:400]},
+                                      "data": data, "android": {"priority": "high",
+                                                                "notification": {"channel_id": "default"}}}})
+                if r.status_code == 200:
+                    sent += 1
+                elif r.status_code in (400, 404) and ("UNREGISTERED" in r.text or "INVALID_ARGUMENT" in r.text):
+                    dead.append(t["token"])
+
+        tasks = [one_fcm(t) for t in tokens if t.get("platform") == "android" and fcm]
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+    ios_tokens = [t for t in tokens if t.get("platform") == "ios"]
+    if ios_tokens and cfg["ios"]:
+        try:
+            import httpx
+            auth = _apns_jwt()
+            host = "https://api.sandbox.push.apple.com" if APNS_SANDBOX else "https://api.push.apple.com"
+            async with httpx.AsyncClient(http2=True, timeout=15) as h2c:
+                async def one_apns(t):
+                    nonlocal sent
+                    async with sem:
+                        r = await h2c.post(f"{host}/3/device/{t['token']}", headers={
+                            "authorization": f"bearer {auth}", "apns-topic": APNS_TOPIC, "apns-push-type": "alert"},
+                            json={"aps": {"alert": {"title": title, "body": body[:400]}, "sound": "default"}, **data})
+                        if r.status_code == 200:
+                            sent += 1
+                        elif r.status_code == 410 or "BadDeviceToken" in r.text:
+                            dead.append(t["token"])
+                await asyncio.gather(*[one_apns(t) for t in ios_tokens], return_exceptions=True)
+        except Exception as e:  # e.g. h2 not installed
+            logger.warning(f"APNs send failed: {e}")
+    if dead:
+        await db.push_tokens.delete_many({"token": {"$in": dead}})
+    return sent
+
+
+async def notify_users(user_ids, title: str, body: str, *, type_: str = "announcement", link: str = "",
+                       application_id: Optional[str] = None, push: bool = True) -> int:
+    """In-app notification for each user (+ phone push in the background). Returns users notified."""
+    uids = sorted({u for u in user_ids if u})
+    if not uids:
+        return 0
+    docs = [{"id": str(uuid.uuid4()), "user_id": uid, "title": title, "body": body, "type": type_,
+             "link": link, "application_id": application_id, "read": False, "created_at": now_iso()}
+            for uid in uids]
+    for i in range(0, len(docs), 1000):
+        await db.notifications.insert_many(docs[i:i + 1000])
+    if push:
+        asyncio.create_task(_safe_push(uids, title, body, {"link": link or ""}))
+    return len(uids)
+
+
+async def _safe_push(uids, title, body, data):
+    try:
+        await send_push(uids, title, body, data)
+    except Exception as e:
+        logger.warning(f"push failed: {e}")
+
+
+class PushTokenReq(BaseModel):
+    token: str = Field(..., min_length=10, max_length=400)
+    platform: Literal["android", "ios"]
+
+
+@api.post("/users/me/push-token")
+async def register_push_token(body: PushTokenReq, user: dict = Depends(get_current_user)):
+    await db.push_tokens.update_one({"token": body.token}, {"$set": {
+        "token": body.token, "platform": body.platform, "user_id": user["id"], "updated_at": now_iso()}}, upsert=True)
+    return {"ok": True}
+
+
+@api.post("/users/me/push-token/remove")
+async def remove_push_token(body: PushTokenReq, user: dict = Depends(get_current_user)):
+    await db.push_tokens.delete_one({"token": body.token, "user_id": user["id"]})
+    return {"ok": True}
+
+
+class NotifyPrefsReq(BaseModel):
+    notify_promotions: bool
+
+
+@api.put("/users/me/notification-prefs")
+async def update_notify_prefs(body: NotifyPrefsReq, user: dict = Depends(get_current_user)):
+    await db.users.update_one({"id": user["id"]}, {"$set": {"notify_promotions": body.notify_promotions}})
+    return {"ok": True, "notify_promotions": body.notify_promotions}
+
+
+# ---- helpers ----
+def _norm_dt(value: Optional[str], field: str = "date") -> str:
+    """Parse an ISO date/time from the client and return it as a UTC ISO string ('' if empty)."""
+    v = (value or "").strip()
+    if not v:
+        return ""
+    try:
+        d = datetime.fromisoformat(v.replace("Z", "+00:00"))
+    except ValueError:
+        raise HTTPException(400, f"Invalid {field}. Use a date like 2027-01-31T18:00")
+    if d.tzinfo is None:
+        d = d.replace(tzinfo=IST)  # times typed without a zone are Indian time
+    return d.astimezone(timezone.utc).isoformat()
+
+
+async def optional_user(creds: HTTPAuthorizationCredentials = Depends(bearer)) -> Optional[dict]:
+    if not creds or not creds.credentials:
+        return None
+    try:
+        return await get_current_user(creds)
+    except HTTPException:
+        return None
+
+
+async def save_media(data_uri: str) -> str:
+    """Store an uploaded image (data URI or bare base64) and return its public path /api/media/<id>."""
+    if not data_uri:
+        return ""
+    if data_uri.startswith("http://") or data_uri.startswith("https://") or data_uri.startswith("/api/media/"):
+        return data_uri
+    _check_photo(data_uri)
+    mime = "image/jpeg"
+    raw = data_uri
+    m = re.match(r"^data:([\w/+.-]+);base64,(.*)$", data_uri, re.S)
+    if m:
+        mime, raw = m.group(1), m.group(2)
+    if not mime.startswith("image/"):
+        raise HTTPException(400, "Only images can be uploaded")
+    try:
+        base64.b64decode(raw, validate=False)
+    except Exception:
+        raise HTTPException(400, "Image could not be read")
+    mid = uuid.uuid4().hex
+    await db.media.insert_one({"id": mid, "mime": mime, "data": raw, "created_at": now_iso()})
+    return f"/api/media/{mid}"
+
+
+@api.get("/media/{mid}")
+async def get_media(mid: str):
+    doc = await db.media.find_one({"id": mid}, {"_id": 0})
+    if not doc:
+        raise HTTPException(404, "Not found")
+    return Response(content=base64.b64decode(doc["data"]), media_type=doc.get("mime", "image/jpeg"),
+                    headers={"Cache-Control": "public, max-age=31536000, immutable"})
+
+
+class MediaReq(BaseModel):
+    data: str
+
+
+@api.post("/admin/media")
+async def admin_upload_media(body: MediaReq, admin: dict = Depends(require_admin)):
+    return {"url": await save_media(body.data)}
+
+
+def reg_number(app_id: str) -> str:
+    return f"ALEE-{str(app_id)[:8].upper()}"
+
+
+async def _candidate_photo(appd: dict) -> str:
+    """Public photo for a candidate: first application photo, else the profile photo (stored once)."""
+    if appd.get("public_photo_url"):
+        return appd["public_photo_url"]
+    full = await db.applications.find_one({"id": appd["id"]}, {"_id": 0, "photos": {"$slice": 1}, "user_id": 1})
+    src = ((full or {}).get("photos") or [None])[0]
+    if not src:
+        u = await db.users.find_one({"id": (full or appd).get("user_id")}, {"_id": 0, "profile_photo": 1})
+        src = (u or {}).get("profile_photo") or ""
+    url = ""
+    if src:
+        try:
+            url = await save_media(src)
+        except HTTPException:
+            url = ""
+    if url:
+        await db.applications.update_one({"id": appd["id"]}, {"$set": {"public_photo_url": url}})
+    return url
+
+
+def _can_show_publicly(appd: dict) -> bool:
+    """A candidate appears in public voting/results only with consent (and a guardian's for minors)."""
+    if not appd.get("public_consent"):
+        return False
+    if (appd.get("age") or 0) < 18 and not appd.get("guardian_consent"):
+        return False
+    return True
+
+
+# ---------------- Rounds, audition slots and the candidate's journey ----------------
+DEFAULT_ROUNDS = [
+    {"key": "registration", "name": "Registration", "kind": "registration"},
+    {"key": "screening", "name": "Online Screening", "kind": "screening"},
+    {"key": "audition", "name": "City Audition", "kind": "audition"},
+    {"key": "semi_final", "name": "Semi-Final", "kind": "semi_final"},
+    {"key": "grand_finale", "name": "Grand Finale", "kind": "final"},
+]
+
+
+class RoundItem(BaseModel):
+    key: Optional[str] = None
+    name: str = Field(..., min_length=1, max_length=80)
+    kind: Literal["registration", "screening", "audition", "workshop", "semi_final", "final", "other"] = "other"
+    date: Optional[str] = ""
+    reporting_time: Optional[str] = Field("", max_length=40)
+    venue: Optional[str] = Field("", max_length=300)
+    city: Optional[str] = Field("", max_length=80)
+    notes: Optional[str] = Field("", max_length=1000)
+
+
+class RoundsReq(BaseModel):
+    rounds: List[RoundItem]
+
+
+def _event_rounds(ev: dict) -> list:
+    rounds = ev.get("rounds") or []
+    return rounds if rounds else [dict(r) for r in DEFAULT_ROUNDS]
+
+
+def _round_index(rounds: list, key: Optional[str]) -> int:
+    for i, r in enumerate(rounds):
+        if r.get("key") == key:
+            return i
+    return 0
+
+
+@api.put("/admin/events/{event_id}/rounds")
+async def admin_set_rounds(event_id: str, body: RoundsReq, admin: dict = Depends(require_admin)):
+    ev = await db.events.find_one({"id": event_id}, {"_id": 0, "id": 1, "title": 1})
+    if not ev:
+        raise HTTPException(404, "Event not found")
+    if not body.rounds or len(body.rounds) > 12:
+        raise HTTPException(400, "Add between 1 and 12 rounds")
+    rounds, seen = [], set()
+    for r in body.rounds:
+        d = r.dict()
+        key = re.sub(r"[^a-z0-9_]", "", (d.get("key") or d["name"]).lower().replace(" ", "_").replace("-", "_"))[:40] or uuid.uuid4().hex[:6]
+        while key in seen:
+            key += "_2"
+        seen.add(key)
+        d["key"] = key
+        rounds.append(d)
+    await db.events.update_one({"id": event_id}, {"$set": {"rounds": rounds}})
+    await audit(admin, "event.rounds", event_id, {"title": ev.get("title"), "rounds": [r["name"] for r in rounds]})
+    return {"rounds": rounds}
+
+
+@api.get("/admin/events/{event_id}/pipeline")
+async def admin_pipeline(event_id: str, admin: dict = Depends(require_admin)):
+    ev = await db.events.find_one({"id": event_id}, {"_id": 0, "banner_image": 0})
+    if not ev:
+        raise HTTPException(404, "Event not found")
+    rounds = _event_rounds(ev)
+    apps = await db.applications.find(
+        {"event_id": event_id, "is_draft": False},
+        {"_id": 0, "photos": 0, "videos": 0, "id_document": 0}).sort("created_at", 1).to_list(5000)
+    counts = {r["key"]: 0 for r in rounds}
+    for a in apps:
+        a["round_key"] = a.get("round_key") or rounds[0]["key"]
+        a["reg_no"] = reg_number(a["id"])
+        counts[a["round_key"]] = counts.get(a["round_key"], 0) + 1
+    return {"event": ev, "rounds": rounds, "counts": counts, "applications": apps}
+
+
+class MoveReq(BaseModel):
+    application_ids: List[str] = Field(..., min_length=1, max_length=2000)
+    round_key: Optional[str] = None
+    status: Optional[Literal["applied", "under_review", "shortlisted", "selected", "rejected"]] = None
+    note: Optional[str] = Field("", max_length=500)
+    notify: bool = True
+
+
+@api.post("/admin/events/{event_id}/move")
+async def admin_move_candidates(event_id: str, body: MoveReq, admin: dict = Depends(require_admin)):
+    """Advance (or stop) many candidates at once: set their round and/or status and tell them."""
+    ev = await db.events.find_one({"id": event_id}, {"_id": 0, "title": 1, "rounds": 1})
+    if not ev:
+        raise HTTPException(404, "Event not found")
+    rounds = _event_rounds(ev)
+    rnd = None
+    if body.round_key:
+        rnd = next((r for r in rounds if r["key"] == body.round_key), None)
+        if not rnd:
+            raise HTTPException(400, "Unknown round")
+    if not rnd and not body.status:
+        raise HTTPException(400, "Choose a round or a status")
+    apps = await db.applications.find({"id": {"$in": body.application_ids}, "event_id": event_id},
+                                      {"_id": 0, "id": 1, "user_id": 1, "full_name": 1}).to_list(5000)
+    upd: dict = {"updated_at": now_iso()}
+    if rnd:
+        upd["round_key"] = rnd["key"]
+    if body.status:
+        upd["status"] = body.status
+    if body.status == "rejected":
+        title, msg = "Audition update", body.note or f"Thank you for taking part in {ev['title']}. You have not been selected for the next round this time."
+    elif rnd:
+        title = f"You're through to {rnd['name']}! 🎉"
+        msg = body.note or f"Congratulations! You have moved to {rnd['name']} of {ev['title']}. Open the app for your audition details."
+    else:
+        title, msg = "Audition update", body.note or f"Your status for {ev['title']} is now {body.status.replace('_', ' ')}."
+    entry = {"step": body.status or (rnd or {}).get("key"), "round": (rnd or {}).get("name"), "at": now_iso(), "note": msg}
+    await db.applications.update_many({"id": {"$in": [a["id"] for a in apps]}}, {"$set": upd, "$push": {"timeline": entry}})
+    if body.notify:
+        for a in apps:
+            await notify_users([a["user_id"]], title, msg, type_="status", link=f"/track/{a['id']}", application_id=a["id"])
+    await audit(admin, "candidates.move", event_id, {"count": len(apps), "round": (rnd or {}).get("name"), "status": body.status})
+    return {"updated": len(apps)}
+
+
+class SlotReq(BaseModel):
+    application_ids: List[str] = Field(..., min_length=1, max_length=2000)
+    round_key: Optional[str] = None
+    date: str
+    start_time: str = Field("10:00", max_length=5)  # HH:MM, first reporting time
+    interval_minutes: int = Field(0, ge=0, le=240)  # 0 = everybody reports at start_time
+    venue: str = Field(..., min_length=2, max_length=300)
+    city: Optional[str] = Field("", max_length=80)
+    notes: Optional[str] = Field("", max_length=1000)
+    notify: bool = True
+
+
+@api.post("/admin/events/{event_id}/slots")
+async def admin_assign_slots(event_id: str, body: SlotReq, admin: dict = Depends(require_admin)):
+    """Give candidates an audition call: date, reporting time, venue and a roll number."""
+    ev = await db.events.find_one({"id": event_id}, {"_id": 0, "title": 1, "city": 1, "rounds": 1, "roll_counter": 1})
+    if not ev:
+        raise HTTPException(404, "Event not found")
+    if not re.fullmatch(r"\d{1,2}:\d{2}", body.start_time):
+        raise HTTPException(400, "Time must look like 10:30")
+    rounds = _event_rounds(ev)
+    rnd = next((r for r in rounds if r["key"] == body.round_key), None) if body.round_key else None
+    apps = await db.applications.find({"id": {"$in": body.application_ids}, "event_id": event_id},
+                                      {"_id": 0, "id": 1, "user_id": 1, "roll_no": 1, "full_name": 1}
+                                      ).sort("created_at", 1).to_list(5000)
+    h, m = [int(x) for x in body.start_time.split(":")]
+    base = h * 60 + m
+    prefix = re.sub(r"[^A-Z]", "", (body.city or ev.get("city") or "AL").upper())[:3] or "AL"
+    counter = int(ev.get("roll_counter") or 0)
+    for i, a in enumerate(apps):
+        mins = base + i * body.interval_minutes
+        t = f"{(mins // 60) % 24:02d}:{mins % 60:02d}"
+        roll = a.get("roll_no")
+        if not roll:
+            counter += 1
+            roll = f"{prefix}-{counter:04d}"
+        slot = {"round_key": (rnd or {}).get("key"), "round_name": (rnd or {}).get("name", "Audition"),
+                "date": body.date[:10], "time": t, "venue": body.venue.strip(), "city": (body.city or ev.get("city") or "").strip(),
+                "notes": (body.notes or "").strip(), "assigned_at": now_iso()}
+        upd = {"slot": slot, "roll_no": roll, "updated_at": now_iso()}
+        if rnd:
+            upd["round_key"] = rnd["key"]
+        await db.applications.update_one({"id": a["id"]}, {"$set": upd, "$push": {"timeline": {
+            "step": "slot", "round": slot["round_name"], "at": now_iso(),
+            "note": f"{slot['round_name']} on {slot['date']} at {t}, {slot['venue']}"}}})
+        if body.notify:
+            await notify_users([a["user_id"]], f"Your {slot['round_name']} call letter is ready",
+                               f"Report on {slot['date']} at {t} — {slot['venue']}. Roll no. {roll}.",
+                               type_="status", link=f"/track/{a['id']}", application_id=a["id"])
+    await db.events.update_one({"id": event_id}, {"$set": {"roll_counter": counter}})
+    await audit(admin, "candidates.slots", event_id, {"count": len(apps), "date": body.date, "venue": body.venue})
+    return {"updated": len(apps)}
+
+
+@api.get("/applications/{app_id}/journey")
+async def application_journey(app_id: str, user: dict = Depends(get_current_user)):
+    """Everything the candidate's tracking screen needs in one call."""
+    appd = await db.applications.find_one({"id": app_id}, {"_id": 0, "photos": 0, "videos": 0, "id_document": 0})
+    if not appd:
+        raise HTTPException(404, "Application not found")
+    if appd["user_id"] != user["id"] and user.get("role") != "admin":
+        raise HTTPException(403, "Forbidden")
+    ev = await db.events.find_one({"id": appd["event_id"]}, {"_id": 0, "banner_image": 0}) or {}
+    rounds = _event_rounds(ev) if ev else [dict(r) for r in DEFAULT_ROUNDS]
+    cur = _round_index(rounds, appd.get("round_key"))
+    stopped = appd.get("status") == "rejected"
+    for i, r in enumerate(rounds):
+        r["state"] = "done" if i < cur else ("stopped" if stopped and i == cur else ("current" if i == cur else "upcoming"))
+    updates = await db.event_updates.find({"event_id": appd["event_id"]}, {"_id": 0}).sort("created_at", -1).to_list(30)
+    polls = await db.polls.find({"status": {"$in": ["live", "closed"]}, "candidates.application_id": app_id},
+                                {"_id": 0, "id": 1, "title": 1, "status": 1, "ends_at": 1, "starts_at": 1}).to_list(10)
+    results = await db.results.find({"status": "published", "winners.application_id": app_id},
+                                    {"_id": 0, "id": 1, "title": 1, "winners": 1}).to_list(10)
+    my_titles = [{"result_id": r["id"], "result": r["title"], "title": w.get("title")}
+                 for r in results for w in r.get("winners", []) if w.get("application_id") == app_id]
+    return {
+        "application": {**appd, "reg_no": reg_number(appd["id"])},
+        "event": ev, "rounds": rounds, "current_round": rounds[cur] if rounds else None,
+        "updates": updates, "polls": polls, "titles": my_titles,
+    }
+
+
+class PublicConsentReq(BaseModel):
+    public_consent: bool
+    stage_name: Optional[str] = Field("", max_length=60)
+
+
+@api.put("/applications/{app_id}/public-consent")
+async def set_public_consent(app_id: str, body: PublicConsentReq, user: dict = Depends(get_current_user)):
+    appd = await db.applications.find_one({"id": app_id}, {"_id": 0, "user_id": 1})
+    if not appd or appd["user_id"] != user["id"]:
+        raise HTTPException(404, "Application not found")
+    await db.applications.update_one({"id": app_id}, {"$set": {
+        "public_consent": body.public_consent, "stage_name": (body.stage_name or "").strip(),
+        "public_consent_at": now_iso()}})
+    if not body.public_consent:  # withdrawing consent removes them from public polls straight away
+        await db.polls.update_many({"candidates.application_id": app_id},
+                                   {"$pull": {"candidates": {"application_id": app_id}}})
+    return {"ok": True}
+
+
+# ---------------- Event updates (audition announcements) ----------------
+class EventUpdateReq(BaseModel):
+    title: str = Field(..., min_length=1, max_length=140)
+    body: str = Field(..., min_length=1, max_length=3000)
+    pinned: bool = False
+    notify: bool = True
+
+
+@api.get("/events/{event_id}/updates")
+async def event_updates(event_id: str):
+    return await db.event_updates.find({"event_id": event_id}, {"_id": 0}).sort([("pinned", -1), ("created_at", -1)]).to_list(50)
+
+
+@api.post("/admin/events/{event_id}/updates")
+async def admin_post_event_update(event_id: str, body: EventUpdateReq, admin: dict = Depends(require_admin)):
+    ev = await db.events.find_one({"id": event_id}, {"_id": 0, "title": 1})
+    if not ev:
+        raise HTTPException(404, "Event not found")
+    doc = {"id": str(uuid.uuid4()), "event_id": event_id, "event_title": ev["title"], "title": body.title.strip(),
+           "body": body.body.strip(), "pinned": body.pinned, "created_at": now_iso(), "by": admin.get("name")}
+    await db.event_updates.insert_one(dict(doc))
+    sent = 0
+    if body.notify:
+        uids = await db.applications.distinct("user_id", {"event_id": event_id, "is_draft": False})
+        sent = await notify_users(uids, f"{ev['title']}: {doc['title']}", doc["body"], type_="update", link=f"/event/{event_id}")
+    await audit(admin, "event.update_post", event_id, {"title": doc["title"], "notified": sent})
+    return {**doc, "notified": sent}
+
+
+@api.delete("/admin/event-updates/{uid}")
+async def admin_delete_event_update(uid: str, admin: dict = Depends(require_admin)):
+    await db.event_updates.delete_one({"id": uid})
+    await audit(admin, "event.update_delete", uid)
+    return {"ok": True}
+
+
+# ---------------- Fan voting (always free) ----------------
+# Votes can never be bought: no payment is linked to voting anywhere. One account = one vote per
+# poll (or per day for daily polls). Minors appear only with a guardian's consent.
+class PollCandidate(BaseModel):
+    id: Optional[str] = None
+    application_id: Optional[str] = None
+    name: str = Field(..., min_length=1, max_length=80)
+    city: Optional[str] = Field("", max_length=80)
+    photo_url: Optional[str] = ""
+    bio: Optional[str] = Field("", max_length=400)
+
+
+class PollReq(BaseModel):
+    title: str = Field(..., min_length=2, max_length=140)
+    description: Optional[str] = Field("", max_length=2000)
+    event_id: Optional[str] = None
+    status: Literal["draft", "live", "closed"] = "draft"
+    starts_at: Optional[str] = ""
+    ends_at: Optional[str] = ""
+    vote_limit: Literal["once", "daily"] = "daily"
+    show_counts: bool = False
+    results_public: bool = True
+    candidates: List[PollCandidate] = []
+
+
+def _poll_state(p: dict) -> str:
+    if p.get("status") != "live":
+        return p.get("status", "draft")
+    now = now_iso()
+    if p.get("starts_at") and now < p["starts_at"]:
+        return "upcoming"
+    if p.get("ends_at") and now > p["ends_at"]:
+        return "closed"
+    return "live"
+
+
+async def _poll_counts(pid: str) -> dict:
+    out: dict = {}
+    async for d in db.votes.aggregate([{"$match": {"poll_id": pid}}, {"$group": {"_id": "$candidate_id", "n": {"$sum": 1}}}]):
+        out[d["_id"]] = d["n"]
+    return out
+
+
+async def _public_poll(p: dict, user: Optional[dict], with_counts_always: bool = False) -> dict:
+    state = _poll_state(p)
+    reveal = with_counts_always or p.get("show_counts") or (state == "closed" and p.get("results_public"))
+    counts = await _poll_counts(p["id"]) if reveal else {}
+    total = sum(counts.values()) if reveal else None
+    cands = []
+    for c in p.get("candidates", []):
+        c = dict(c)
+        if reveal:
+            c["votes"] = counts.get(c["id"], 0)
+        cands.append(c)
+    if reveal:
+        cands.sort(key=lambda c: -c.get("votes", 0))
+    my = None
+    if user:
+        q = {"poll_id": p["id"], "user_id": user["id"]}
+        if p.get("vote_limit") == "daily":
+            q["day"] = datetime.now(IST).date().isoformat()
+        v = await db.votes.find_one(q, {"_id": 0, "candidate_id": 1})
+        my = v["candidate_id"] if v else None
+    out = {k: v for k, v in p.items() if k not in ("candidates",)}
+    out.update({"state": state, "candidates": cands, "total_votes": total, "my_vote": my,
+                "can_vote": state == "live" and my is None})
+    return out
+
+
+@api.get("/polls")
+async def list_polls(user: Optional[dict] = Depends(optional_user)):
+    items = await db.polls.find({"status": {"$in": ["live", "closed"]}}, {"_id": 0}).sort("created_at", -1).to_list(50)
+    out = []
+    for p in items:
+        pp = await _public_poll(p, user)
+        pp["candidates"] = pp["candidates"][:6]
+        pp["candidate_count"] = len(p.get("candidates", []))
+        out.append(pp)
+    order = {"live": 0, "upcoming": 1, "closed": 2}
+    out.sort(key=lambda x: order.get(x["state"], 3))
+    return out
+
+
+@api.get("/polls/{pid}")
+async def get_poll(pid: str, user: Optional[dict] = Depends(optional_user)):
+    p = await db.polls.find_one({"id": pid, "status": {"$in": ["live", "closed"]}}, {"_id": 0})
+    if not p:
+        raise HTTPException(404, "Voting not found")
+    return await _public_poll(p, user)
+
+
+class VoteReq(BaseModel):
+    candidate_id: str
+
+
+@api.post("/polls/{pid}/vote")
+async def cast_vote(pid: str, body: VoteReq, request: Request, user: dict = Depends(get_current_user)):
+    rate_limit(f"vote:{client_ip(request)}", 60, 3600)
+    p = await db.polls.find_one({"id": pid}, {"_id": 0})
+    if not p:
+        raise HTTPException(404, "Voting not found")
+    state = _poll_state(p)
+    if state == "upcoming":
+        raise HTTPException(400, "Voting has not started yet")
+    if state != "live":
+        raise HTTPException(400, "Voting is closed")
+    cand = next((c for c in p.get("candidates", []) if c["id"] == body.candidate_id), None)
+    if not cand:
+        raise HTTPException(400, "Candidate not found")
+    day = datetime.now(IST).date().isoformat() if p.get("vote_limit") == "daily" else "all"
+    key = f"{pid}:{user['id']}:{day}"
+    try:
+        await db.votes.insert_one({"key": key, "poll_id": pid, "user_id": user["id"], "candidate_id": cand["id"],
+                                   "day": day, "ip": client_ip(request), "at": now_iso()})
+    except Exception:
+        raise HTTPException(400, "You have already voted today. Come back tomorrow!" if day != "all" else "You have already voted in this poll")
+    return await _public_poll(p, user)
+
+
+@api.get("/admin/polls")
+async def admin_polls(admin: dict = Depends(require_admin)):
+    items = await db.polls.find({}, {"_id": 0}).sort("created_at", -1).to_list(200)
+    out = []
+    for p in items:
+        pp = await _public_poll(p, None, with_counts_always=True)
+        pp["voters"] = len(await db.votes.distinct("user_id", {"poll_id": p["id"]}))
+        out.append(pp)
+    return out
+
+
+async def _clean_candidates(cands: List[PollCandidate], existing: Optional[list] = None) -> list:
+    out = []
+    for c in cands:
+        d = c.dict()
+        d["id"] = d.get("id") or uuid.uuid4().hex[:10]
+        d["photo_url"] = await save_media(d.get("photo_url") or "")
+        if d.get("application_id"):
+            appd = await db.applications.find_one({"id": d["application_id"]}, {"_id": 0, "photos": 0, "videos": 0, "id_document": 0})
+            if not appd:
+                raise HTTPException(400, f"Application for {d['name']} not found")
+            if not _can_show_publicly(appd):
+                raise HTTPException(400, f"{d['name']} has not agreed to appear publicly (guardian consent is needed for under-18s)")
+        out.append(d)
+    return out
+
+
+@api.post("/admin/polls")
+async def admin_create_poll(body: PollReq, admin: dict = Depends(require_admin)):
+    doc = body.dict()
+    doc.update({"id": str(uuid.uuid4()), "starts_at": _norm_dt(body.starts_at, "start"), "ends_at": _norm_dt(body.ends_at, "end"),
+                "candidates": await _clean_candidates(body.candidates), "created_at": now_iso()})
+    if doc["event_id"]:
+        ev = await db.events.find_one({"id": doc["event_id"]}, {"_id": 0, "title": 1})
+        doc["event_title"] = (ev or {}).get("title", "")
+    await db.polls.insert_one(dict(doc))
+    await audit(admin, "poll.create", doc["id"], {"title": doc["title"]})
+    return doc
+
+
+@api.put("/admin/polls/{pid}")
+async def admin_update_poll(pid: str, body: PollReq, admin: dict = Depends(require_admin)):
+    p = await db.polls.find_one({"id": pid}, {"_id": 0})
+    if not p:
+        raise HTTPException(404, "Poll not found")
+    upd = body.dict()
+    upd.update({"starts_at": _norm_dt(body.starts_at, "start"), "ends_at": _norm_dt(body.ends_at, "end"),
+                "candidates": await _clean_candidates(body.candidates), "updated_at": now_iso()})
+    if upd["event_id"]:
+        ev = await db.events.find_one({"id": upd["event_id"]}, {"_id": 0, "title": 1})
+        upd["event_title"] = (ev or {}).get("title", "")
+    went_live = p.get("status") != "live" and upd["status"] == "live"
+    await db.polls.update_one({"id": pid}, {"$set": upd})
+    await audit(admin, "poll.update", pid, {"title": upd["title"], "status": upd["status"]})
+    return {**p, **upd, "went_live": went_live}
+
+
+@api.delete("/admin/polls/{pid}")
+async def admin_delete_poll(pid: str, admin: dict = Depends(require_admin)):
+    await db.polls.delete_one({"id": pid})
+    await db.votes.delete_many({"poll_id": pid})
+    await audit(admin, "poll.delete", pid)
+    return {"ok": True}
+
+
+@api.get("/admin/events/{event_id}/public-candidates")
+async def admin_public_candidates(event_id: str, round_key: Optional[str] = None, status: Optional[str] = None,
+                                  admin: dict = Depends(require_admin)):
+    """Candidates of an event who may appear in public voting/results, ready to add to a poll or result."""
+    q: dict = {"event_id": event_id, "is_draft": False, "status": {"$ne": "rejected"}}
+    if round_key:
+        q["round_key"] = round_key
+    if status:
+        q["status"] = status
+    apps = await db.applications.find(q, {"_id": 0, "photos": 0, "videos": 0, "id_document": 0}).to_list(5000)
+    out, hidden = [], 0
+    for a in apps:
+        if not _can_show_publicly(a):
+            hidden += 1
+            continue
+        out.append({"application_id": a["id"], "name": a.get("stage_name") or a.get("full_name"), "city": a.get("city", ""),
+                    "photo_url": await _candidate_photo(a), "bio": (a.get("bio") or "")[:400], "status": a.get("status"),
+                    "round_key": a.get("round_key")})
+    return {"candidates": out, "hidden_without_consent": hidden}
+
+
+# ---------------- Results ----------------
+class Winner(BaseModel):
+    title: str = Field(..., min_length=1, max_length=80)  # Winner, 1st Runner-up, People's Choice...
+    name: str = Field(..., min_length=1, max_length=80)
+    city: Optional[str] = Field("", max_length=80)
+    photo_url: Optional[str] = ""
+    application_id: Optional[str] = None
+    note: Optional[str] = Field("", max_length=300)
+
+
+class ResultReq(BaseModel):
+    title: str = Field(..., min_length=2, max_length=140)
+    event_id: Optional[str] = None
+    summary: Optional[str] = Field("", max_length=3000)
+    cover_url: Optional[str] = ""
+    winners: List[Winner] = []
+    status: Literal["draft", "scheduled", "published"] = "draft"
+    publish_at: Optional[str] = ""
+    notify: Literal["none", "participants", "everyone"] = "participants"
+
+
+@api.get("/results")
+async def list_results():
+    return await db.results.find({"status": "published"}, {"_id": 0}).sort("published_at", -1).to_list(100)
+
+
+@api.get("/results/{rid}")
+async def get_result(rid: str):
+    r = await db.results.find_one({"id": rid, "status": "published"}, {"_id": 0})
+    if not r:
+        raise HTTPException(404, "Result not found")
+    return r
+
+
+async def _result_doc(body: ResultReq) -> dict:
+    d = body.dict()
+    d["publish_at"] = _norm_dt(body.publish_at, "publish time")
+    if d["status"] == "scheduled" and not d["publish_at"]:
+        raise HTTPException(400, "Pick a date and time to publish")
+    d["cover_url"] = await save_media(d.get("cover_url") or "")
+    winners = []
+    for w in body.winners:
+        wd = w.dict()
+        if wd.get("application_id"):
+            appd = await db.applications.find_one({"id": wd["application_id"]}, {"_id": 0, "photos": 0, "videos": 0, "id_document": 0})
+            if appd and not _can_show_publicly(appd):
+                raise HTTPException(400, f"{wd['name']} has not agreed to appear publicly (guardian consent is needed for under-18s)")
+            if appd and not wd.get("photo_url"):
+                wd["photo_url"] = await _candidate_photo(appd)
+        wd["photo_url"] = await save_media(wd.get("photo_url") or "")
+        winners.append(wd)
+    d["winners"] = winners
+    if d.get("event_id"):
+        ev = await db.events.find_one({"id": d["event_id"]}, {"_id": 0, "title": 1})
+        d["event_title"] = (ev or {}).get("title", "")
+    return d
+
+
+async def _publish_result(rid: str) -> None:
+    r = await db.results.find_one({"id": rid}, {"_id": 0})
+    if not r:
+        return
+    await db.results.update_one({"id": rid}, {"$set": {"status": "published", "published_at": now_iso()}})
+    for w in r.get("winners", []):
+        if w.get("application_id"):
+            appd = await db.applications.find_one({"id": w["application_id"]}, {"_id": 0, "user_id": 1})
+            await db.applications.update_one({"id": w["application_id"]}, {
+                "$addToSet": {"result_titles": w["title"]},
+                "$push": {"timeline": {"step": "result", "at": now_iso(), "note": f"Result: {w['title']} 🏆"}}})
+            if appd:
+                await notify_users([appd["user_id"]], f"Congratulations! {w['title']} 🏆",
+                                   f"You have been announced {w['title']} in {r['title']}.", type_="result",
+                                   link=f"/results/{rid}", application_id=w["application_id"])
+    uids: list = []
+    if r.get("notify") == "everyone":
+        uids = [u["id"] for u in await db.users.find({}, {"_id": 0, "id": 1}).to_list(200000)]
+    elif r.get("notify") == "participants" and r.get("event_id"):
+        uids = await db.applications.distinct("user_id", {"event_id": r["event_id"], "is_draft": False})
+    if uids:
+        await notify_users(uids, "Results announced 🏆", f"{r['title']} — see who won.", type_="result", link=f"/results/{rid}")
+
+
+@api.get("/admin/results")
+async def admin_results(admin: dict = Depends(require_admin)):
+    return await db.results.find({}, {"_id": 0}).sort("created_at", -1).to_list(200)
+
+
+@api.post("/admin/results")
+async def admin_create_result(body: ResultReq, admin: dict = Depends(require_admin)):
+    d = await _result_doc(body)
+    d.update({"id": str(uuid.uuid4()), "created_at": now_iso()})
+    publish_now = d["status"] == "published"
+    if publish_now:
+        d["status"] = "draft"
+    await db.results.insert_one(dict(d))
+    if publish_now:
+        await _publish_result(d["id"])
+    await audit(admin, "result.create", d["id"], {"title": d["title"], "status": body.status})
+    return await db.results.find_one({"id": d["id"]}, {"_id": 0})
+
+
+@api.put("/admin/results/{rid}")
+async def admin_update_result(rid: str, body: ResultReq, admin: dict = Depends(require_admin)):
+    old = await db.results.find_one({"id": rid}, {"_id": 0})
+    if not old:
+        raise HTTPException(404, "Result not found")
+    d = await _result_doc(body)
+    publish_now = d["status"] == "published" and old.get("status") != "published"
+    if publish_now:
+        d["status"] = old.get("status", "draft")
+    d["updated_at"] = now_iso()
+    await db.results.update_one({"id": rid}, {"$set": d})
+    if publish_now:
+        await _publish_result(rid)
+    await audit(admin, "result.update", rid, {"title": d["title"], "status": body.status})
+    return await db.results.find_one({"id": rid}, {"_id": 0})
+
+
+@api.delete("/admin/results/{rid}")
+async def admin_delete_result(rid: str, admin: dict = Depends(require_admin)):
+    await db.results.delete_one({"id": rid})
+    await audit(admin, "result.delete", rid)
+    return {"ok": True}
+
+
+# ---------------- Star stories ----------------
+class StoryReq(BaseModel):
+    name: str = Field(..., min_length=1, max_length=80)
+    headline: str = Field(..., min_length=2, max_length=160)
+    achievement: Optional[str] = Field("", max_length=120)  # e.g. Miss Teen India 2024
+    photo_url: Optional[str] = ""
+    cover_url: Optional[str] = ""
+    body: Optional[str] = Field("", max_length=12000)
+    video_url: Optional[str] = Field("", max_length=400)
+    instagram_url: Optional[str] = Field("", max_length=300)
+    event_id: Optional[str] = None
+    featured: bool = False
+    published: bool = True
+    order: int = 0
+
+
+def _wall_of_fame_stories(stars: list) -> list:
+    return [{"id": f"wof-{i}", "name": s.get("name", ""), "headline": s.get("year", ""), "achievement": s.get("year", ""),
+             "photo_url": s.get("img", ""), "cover_url": "", "body": "", "video_url": s.get("video_url", ""),
+             "featured": i < 3, "published": True, "order": i, "from_wall_of_fame": True}
+            for i, s in enumerate(stars or []) if s.get("name")]
+
+
+@api.get("/stories")
+async def list_stories():
+    items = await db.stories.find({"published": True}, {"_id": 0, "body": 0}).sort([("featured", -1), ("order", 1), ("created_at", -1)]).to_list(200)
+    if items:
+        return items
+    s = await db.settings.find_one({"_id": "site"}) or {}
+    return _wall_of_fame_stories(s.get("star_achievements") or DEFAULT_SETTINGS["star_achievements"])
+
+
+@api.get("/stories/{sid}")
+async def get_story(sid: str):
+    if sid.startswith("wof-"):
+        s = await db.settings.find_one({"_id": "site"}) or {}
+        for st in _wall_of_fame_stories(s.get("star_achievements") or DEFAULT_SETTINGS["star_achievements"]):
+            if st["id"] == sid:
+                return st
+        raise HTTPException(404, "Story not found")
+    st = await db.stories.find_one({"id": sid, "published": True}, {"_id": 0})
+    if not st:
+        raise HTTPException(404, "Story not found")
+    return st
+
+
+async def _story_doc(body: StoryReq) -> dict:
+    d = body.dict()
+    d["photo_url"] = await save_media(d.get("photo_url") or "")
+    d["cover_url"] = await save_media(d.get("cover_url") or "")
+    for k in ("video_url", "instagram_url"):
+        if d.get(k) and not d[k].startswith("https://"):
+            raise HTTPException(400, "Links must start with https://")
+    return d
+
+
+@api.get("/admin/stories")
+async def admin_stories(admin: dict = Depends(require_admin)):
+    return await db.stories.find({}, {"_id": 0}).sort([("order", 1), ("created_at", -1)]).to_list(500)
+
+
+@api.post("/admin/stories")
+async def admin_create_story(body: StoryReq, admin: dict = Depends(require_admin)):
+    d = await _story_doc(body)
+    d.update({"id": str(uuid.uuid4()), "created_at": now_iso()})
+    await db.stories.insert_one(dict(d))
+    await audit(admin, "story.create", d["id"], {"name": d["name"]})
+    return d
+
+
+@api.put("/admin/stories/{sid}")
+async def admin_update_story(sid: str, body: StoryReq, admin: dict = Depends(require_admin)):
+    d = await _story_doc(body)
+    d["updated_at"] = now_iso()
+    res = await db.stories.update_one({"id": sid}, {"$set": d})
+    if not res.matched_count:
+        raise HTTPException(404, "Story not found")
+    await audit(admin, "story.update", sid, {"name": d["name"]})
+    return await db.stories.find_one({"id": sid}, {"_id": 0})
+
+
+@api.delete("/admin/stories/{sid}")
+async def admin_delete_story(sid: str, admin: dict = Depends(require_admin)):
+    await db.stories.delete_one({"id": sid})
+    await audit(admin, "story.delete", sid)
+    return {"ok": True}
+
+
+@api.post("/admin/stories/import-wall-of-fame")
+async def admin_import_wall_of_fame(admin: dict = Depends(require_admin)):
+    s = await db.settings.find_one({"_id": "site"}) or {}
+    n = 0
+    for st in _wall_of_fame_stories(s.get("star_achievements") or DEFAULT_SETTINGS["star_achievements"]):
+        if await db.stories.find_one({"name": st["name"], "achievement": st["achievement"]}):
+            continue
+        st.pop("from_wall_of_fame", None)
+        st.update({"id": str(uuid.uuid4()), "created_at": now_iso()})
+        await db.stories.insert_one(st)
+        n += 1
+    await audit(admin, "story.import", "wall-of-fame", {"count": n})
+    return {"imported": n}
+
+
+# ---------------- Home banners ("boost" a campaign in the app and on the website) ----------------
+class PromoReq(BaseModel):
+    title: str = Field(..., min_length=2, max_length=100)
+    subtitle: Optional[str] = Field("", max_length=200)
+    image_url: Optional[str] = ""
+    cta: Optional[str] = Field("Know more", max_length=30)
+    link: Optional[str] = Field("", max_length=400)  # in-app path like /event/<id> or an https:// URL
+    starts_at: Optional[str] = ""
+    ends_at: Optional[str] = ""
+    active: bool = True
+    order: int = 0
+
+
+def _check_link(link: str) -> str:
+    link = (link or "").strip()
+    if link and not (link.startswith("/") or link.startswith("https://")):
+        raise HTTPException(400, "Link must be an app path like /event/... or start with https://")
+    return link
+
+
+@api.get("/promos")
+async def list_promos():
+    now = now_iso()
+    items = await db.promos.find({"active": True}, {"_id": 0}).sort("order", 1).to_list(50)
+    return [p for p in items if (not p.get("starts_at") or p["starts_at"] <= now) and (not p.get("ends_at") or p["ends_at"] >= now)]
+
+
+@api.get("/admin/promos")
+async def admin_promos(admin: dict = Depends(require_admin)):
+    return await db.promos.find({}, {"_id": 0}).sort("order", 1).to_list(100)
+
+
+async def _promo_doc(body: PromoReq) -> dict:
+    d = body.dict()
+    d["image_url"] = await save_media(d.get("image_url") or "")
+    d["link"] = _check_link(d.get("link"))
+    d["starts_at"] = _norm_dt(body.starts_at, "start")
+    d["ends_at"] = _norm_dt(body.ends_at, "end")
+    return d
+
+
+@api.post("/admin/promos")
+async def admin_create_promo(body: PromoReq, admin: dict = Depends(require_admin)):
+    d = await _promo_doc(body)
+    d.update({"id": str(uuid.uuid4()), "created_at": now_iso()})
+    await db.promos.insert_one(dict(d))
+    await audit(admin, "promo.create", d["id"], {"title": d["title"]})
+    return d
+
+
+@api.put("/admin/promos/{pid}")
+async def admin_update_promo(pid: str, body: PromoReq, admin: dict = Depends(require_admin)):
+    d = await _promo_doc(body)
+    await db.promos.update_one({"id": pid}, {"$set": d})
+    await audit(admin, "promo.update", pid, {"title": d["title"]})
+    return await db.promos.find_one({"id": pid}, {"_id": 0})
+
+
+@api.delete("/admin/promos/{pid}")
+async def admin_delete_promo(pid: str, admin: dict = Depends(require_admin)):
+    await db.promos.delete_one({"id": pid})
+    await audit(admin, "promo.delete", pid)
+    return {"ok": True}
+
+
+# ---------------- Scheduled campaigns (in-app + push + email) ----------------
+class CampaignReq(BaseModel):
+    name: Optional[str] = Field("", max_length=100)
+    title: str = Field(..., min_length=1, max_length=120)
+    body: str = Field(..., min_length=1, max_length=2000)
+    audience: Literal["all", "participants", "paid", "selected", "shortlisted", "event", "unpaid", "no_application"] = "all"
+    event_id: Optional[str] = None
+    link: Optional[str] = Field("", max_length=400)
+    channels: List[Literal["inapp", "push", "email"]] = ["inapp", "push"]
+    kind: Literal["update", "promotion"] = "promotion"
+    schedule_at: Optional[str] = ""  # empty = send now
+    status: Literal["draft", "scheduled"] = "scheduled"
+
+
+async def _campaign_user_ids(c: dict) -> list:
+    aud = c.get("audience")
+    if aud == "unpaid":
+        uids = await db.applications.distinct("user_id", {"is_draft": False, "payment_status": "pending"})
+    elif aud == "no_application":
+        applied = set(await db.applications.distinct("user_id", {"is_draft": False}))
+        uids = [u["id"] for u in await db.users.find({"role": "participant"}, {"_id": 0, "id": 1}).to_list(200000) if u["id"] not in applied]
+    else:
+        uids = await _broadcast_user_ids(BroadcastReq(title="x", body="x", audience=aud, event_id=c.get("event_id")))
+    if c.get("kind") == "promotion":  # people who switched off offers & promotions don't get them
+        opted_out = set(await db.users.distinct("id", {"notify_promotions": False}))
+        uids = [u for u in uids if u not in opted_out]
+    return sorted(set(uids))
+
+
+async def _deliver_campaign(cid: str) -> None:
+    c = await db.campaigns.find_one({"id": cid}, {"_id": 0})
+    if not c:
+        return
+    try:
+        uids = await _campaign_user_ids(c)
+        chans = c.get("channels") or ["inapp"]
+        stats = {"recipients": len(uids), "inapp": 0, "push": 0, "email": 0}
+        if "inapp" in chans:
+            stats["inapp"] = await notify_users(uids, c["title"], c["body"], type_="announcement", link=c.get("link", ""), push=False)
+        if "push" in chans:
+            stats["push"] = await send_push(uids, c["title"], c["body"], {"link": c.get("link", "")})
+        if "email" in chans and email_enabled():
+            users = await db.users.find({"id": {"$in": uids}, "email": {"$ne": ""}}, {"_id": 0, "email": 1}).to_list(200000)
+            for u in users:
+                try:
+                    await send_email(u["email"], c["title"], c["body"] + "\n\n— Alee Club\nTo stop offers, switch off 'Offers & promotions' in the app's Notifications screen.")
+                    stats["email"] += 1
+                except Exception:
+                    pass
+        await db.campaigns.update_one({"id": cid}, {"$set": {"status": "sent", "sent_at": now_iso(), "stats": stats}})
+        await db.broadcasts.insert_one({"id": str(uuid.uuid4()), "title": c["title"], "body": c["body"], "audience": c["audience"],
+                                        "event_id": c.get("event_id"), "sent": stats["recipients"], "sent_by": c.get("created_by", ""),
+                                        "created_at": now_iso(), "campaign_id": cid})
+    except Exception as e:
+        logger.exception("campaign failed")
+        await db.campaigns.update_one({"id": cid}, {"$set": {"status": "failed", "error": str(e)[:300]}})
+
+
+@api.get("/admin/campaigns")
+async def admin_campaigns(admin: dict = Depends(require_admin)):
+    return await db.campaigns.find({}, {"_id": 0}).sort("created_at", -1).to_list(300)
+
+
+@api.post("/admin/campaigns/preview")
+async def admin_campaign_preview(body: CampaignReq, admin: dict = Depends(require_admin)):
+    uids = await _campaign_user_ids(body.dict())
+    devices = await db.push_tokens.count_documents({"user_id": {"$in": uids}}) if uids else 0
+    return {"recipients": len(uids), "devices": devices, "push": push_enabled(), "email": email_enabled()}
+
+
+@api.post("/admin/campaigns")
+async def admin_create_campaign(body: CampaignReq, admin: dict = Depends(require_admin)):
+    if body.audience == "event" and not body.event_id:
+        raise HTTPException(400, "Choose an event")
+    d = body.dict()
+    d["link"] = _check_link(d.get("link"))
+    d["schedule_at"] = _norm_dt(body.schedule_at, "schedule time")
+    send_now = body.status == "scheduled" and (not d["schedule_at"] or d["schedule_at"] <= now_iso())
+    d.update({"id": str(uuid.uuid4()), "created_at": now_iso(), "created_by": admin.get("name") or admin.get("email"),
+              "status": "sending" if send_now else body.status})
+    await db.campaigns.insert_one(dict(d))
+    await audit(admin, "campaign.create", d["id"], {"title": d["title"], "audience": d["audience"], "schedule_at": d["schedule_at"]})
+    if send_now:
+        await _deliver_campaign(d["id"])
+    return await db.campaigns.find_one({"id": d["id"]}, {"_id": 0})
+
+
+@api.put("/admin/campaigns/{cid}")
+async def admin_update_campaign(cid: str, body: CampaignReq, admin: dict = Depends(require_admin)):
+    old = await db.campaigns.find_one({"id": cid}, {"_id": 0})
+    if not old:
+        raise HTTPException(404, "Campaign not found")
+    if old.get("status") in ("sent", "sending"):
+        raise HTTPException(400, "This campaign was already sent")
+    d = body.dict()
+    d["link"] = _check_link(d.get("link"))
+    d["schedule_at"] = _norm_dt(body.schedule_at, "schedule time")
+    send_now = body.status == "scheduled" and (not d["schedule_at"] or d["schedule_at"] <= now_iso())
+    d["status"] = "sending" if send_now else body.status
+    await db.campaigns.update_one({"id": cid}, {"$set": d})
+    await audit(admin, "campaign.update", cid, {"title": d["title"], "status": d["status"]})
+    if send_now:
+        await _deliver_campaign(cid)
+    return await db.campaigns.find_one({"id": cid}, {"_id": 0})
+
+
+@api.post("/admin/campaigns/{cid}/cancel")
+async def admin_cancel_campaign(cid: str, admin: dict = Depends(require_admin)):
+    res = await db.campaigns.update_one({"id": cid, "status": {"$in": ["scheduled", "draft"]}}, {"$set": {"status": "cancelled"}})
+    if not res.modified_count:
+        raise HTTPException(400, "Only scheduled campaigns can be cancelled")
+    await audit(admin, "campaign.cancel", cid)
+    return {"ok": True}
+
+
+@api.delete("/admin/campaigns/{cid}")
+async def admin_delete_campaign(cid: str, admin: dict = Depends(require_admin)):
+    await db.campaigns.delete_one({"id": cid, "status": {"$ne": "sending"}})
+    await audit(admin, "campaign.delete", cid)
+    return {"ok": True}
+
+
+@api.get("/admin/engagement")
+async def admin_engagement(admin: dict = Depends(require_admin)):
+    return {
+        "push": push_enabled(), "email": email_enabled(),
+        "devices": await db.push_tokens.count_documents({}),
+        "live_polls": len([p for p in await db.polls.find({"status": "live"}, {"_id": 0, "status": 1, "starts_at": 1, "ends_at": 1}).to_list(100) if _poll_state(p) == "live"]),
+        "votes": await db.votes.count_documents({}),
+        "scheduled_campaigns": await db.campaigns.count_documents({"status": "scheduled"}),
+        "scheduled_results": await db.results.count_documents({"status": "scheduled"}),
+        "stories": await db.stories.count_documents({}),
+    }
+
+
+# ---------------- Public highlights (one call for the website and the app's Spotlight) ----------------
+@api.get("/public/highlights")
+async def public_highlights():
+    polls = await list_polls(None)
+    results = (await list_results())[:4]
+    stories = (await list_stories())[:9]
+    promos = await list_promos()
+    now = now_iso()[:10]
+    events = await db.events.find({"status": {"$in": ["open", "upcoming"]}}, {"_id": 0, "banner_image": 0, "rounds": 0}
+                                  ).sort("start_date", 1).to_list(20)
+    events = [e for e in events if (e.get("end_date") or e.get("start_date") or "9999") >= now][:8]
+    return {"polls": [p for p in polls if p["state"] in ("live", "upcoming")][:4], "results": results,
+            "stories": stories, "promos": promos, "events": events}
+
+
+# ---------------- Scheduler: sends due campaigns and publishes due results ----------------
+async def _scheduler_tick() -> None:
+    now = now_iso()
+    while True:
+        c = await db.campaigns.find_one_and_update({"status": "scheduled", "schedule_at": {"$lte": now, "$ne": ""}},
+                                                   {"$set": {"status": "sending"}})
+        if not c:
+            break
+        await _deliver_campaign(c["id"])
+    while True:
+        r = await db.results.find_one_and_update({"status": "scheduled", "publish_at": {"$lte": now, "$ne": ""}},
+                                                 {"$set": {"status": "publishing"}})
+        if not r:
+            break
+        await _publish_result(r["id"])
+
+
+async def _scheduler_loop() -> None:
+    while True:
+        try:
+            await _scheduler_tick()
+        except Exception as e:
+            logger.warning(f"scheduler: {e}")
+        await asyncio.sleep(30)
+
+
+@app.on_event("startup")
+async def spotlight_startup():
+    try:
+        await db.votes.create_index("key", unique=True)
+        await db.votes.create_index("poll_id")
+        await db.push_tokens.create_index("token", unique=True)
+        await db.push_tokens.create_index("user_id")
+        await db.media.create_index("id", unique=True)
+        await db.event_updates.create_index([("event_id", 1), ("created_at", -1)])
+        await db.campaigns.create_index([("status", 1), ("schedule_at", 1)])
+        await db.results.create_index([("status", 1), ("publish_at", 1)])
+    except Exception as e:
+        logger.warning(f"index error: {e}")
+    if SCHEDULER_ENABLED:
+        app.state.scheduler = asyncio.create_task(_scheduler_loop())
 
 
 # ---------------- Health ----------------

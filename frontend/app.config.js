@@ -13,5 +13,16 @@ module.exports = ({ config }) => {
     // eslint-disable-next-line no-console
     console.warn('EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID is not set: "Continue with Google" will be hidden on iOS.');
   }
-  return { ...config, plugins };
+  // Push notifications (audition updates, results, campaigns).
+  // Android needs Firebase: put google-services.json in frontend/ (or set GOOGLE_SERVICES_JSON to its path).
+  plugins.push(['expo-notifications', { color: '#D4AF37' }]);
+  const android = { ...(config.android || {}) };
+  const fs = require('fs');
+  const gsPath = process.env.GOOGLE_SERVICES_JSON || './google-services.json';
+  if (fs.existsSync(gsPath)) android.googleServicesFile = gsPath;
+  // Local/CI native builds (no EAS): team and build number come from the environment.
+  const ios = { ...(config.ios || {}) };
+  if (process.env.APPLE_TEAM_ID) ios.appleTeamId = process.env.APPLE_TEAM_ID;
+  if (process.env.IOS_BUILD_NUMBER) ios.buildNumber = String(process.env.IOS_BUILD_NUMBER);
+  return { ...config, ios, android, plugins };
 };

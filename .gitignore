@@ -87,3 +87,7 @@ credentials.json
 .env.*
 *.env
 !.env.example
+
+# Firebase config (push notifications) — keep out of git
+frontend/google-services.json
+frontend/GoogleService-Info.plist

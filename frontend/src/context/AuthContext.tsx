@@ -7,6 +7,7 @@ import React, {
 
 import { api, getToken, setToken } from '../api';
 import { signOutFromGoogle } from '../utils/googleAuth';
+import { registerForPush, unregisterPush } from '../utils/push';
 
 export type User = {
   id: string;
@@ -109,6 +110,7 @@ export const AuthProvider = ({
   };
 
   const logout = async () => {
+    await unregisterPush();
     try {
       await signOutFromGoogle();
     } catch {}
@@ -129,6 +131,11 @@ export const AuthProvider = ({
       setUser(null);
     }
   };
+
+  // Register this phone for push notifications once someone is signed in.
+  useEffect(() => {
+    if (user?.id) registerForPush();
+  }, [user?.id]);
 
   return (
     <AuthContext.Provider

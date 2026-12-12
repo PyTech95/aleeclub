@@ -13,6 +13,15 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     ],
   },
   {
+    group: 'Auditions & Fans',
+    items: [
+      { href: '/admin/auditions', icon: 'git-network', title: 'Rounds & Auditions', sub: 'Rounds, call letters, updates' },
+      { href: '/admin/voting', icon: 'heart', title: 'Fan Voting', sub: "Free People's Choice polls" },
+      { href: '/admin/results', icon: 'medal', title: 'Results', sub: 'Announce winners, schedule' },
+      { href: '/admin/stories', icon: 'star', title: 'Star Stories', sub: 'Winners & alumni stories' },
+    ],
+  },
+  {
     group: 'Finance',
     items: [
       { href: '/admin/ledger', icon: 'book', title: 'Ledger', sub: 'Income, expenses, refunds' },
@@ -25,7 +34,8 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     group: 'People & Engagement',
     items: [
       { href: '/admin/users', icon: 'people', title: 'Users & Roles', sub: 'Participants, judges, admins' },
-      { href: '/admin/broadcast', icon: 'megaphone', title: 'Broadcast', sub: 'Send notifications' },
+      { href: '/admin/campaigns', icon: 'rocket', title: 'Campaigns & Banners', sub: 'Schedule push, in-app, email' },
+      { href: '/admin/broadcast', icon: 'megaphone', title: 'Quick Broadcast', sub: 'Send a notification now' },
       { href: '/admin/deletion-requests', icon: 'trash', title: 'Deletion Requests', sub: 'Account deletion (website)' },
     ],
   },

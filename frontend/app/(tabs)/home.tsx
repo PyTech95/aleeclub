@@ -20,6 +20,8 @@ import { profileProgress } from '../../src/utils/profileProgress';
 import { isOpen } from '../../src/utils/eventInfo';
 import { openUrl } from '../../src/utils/share';
 import { tap } from '../../src/utils/haptics';
+import PollCard from '../../src/components/PollCard';
+import { assetUrl } from '../../src/utils/media';
 
 const STATUS_LABEL: Record<string, string> = {
   applied: 'Applied',
@@ -43,6 +45,9 @@ export default function Home() {
   const { settings, reload: reloadSettings } = useSiteSettings();
   const [events, setEvents] = useState<any[] | null>(null);
   const [apps, setApps] = useState<any[]>([]);
+  const [promos, setPromos] = useState<any[]>([]);
+  const [polls, setPolls] = useState<any[]>([]);
+  const [stories, setStories] = useState<any[]>([]);
   const [refreshing, setRefreshing] = useState(false);
 
   const load = async () => {
@@ -52,6 +57,10 @@ export default function Home() {
         user ? api.get('/applications/mine').catch(() => ({ data: [] })) : Promise.resolve({ data: [] }),
       ]);
       setEvents(ev || []);
+      // Banners, live voting and star stories are extras: never block the home screen on them
+      api.get('/promos').then((r) => setPromos(r.data || [])).catch(() => {});
+      api.get('/polls').then((r) => setPolls((r.data || []).filter((p: any) => p.state === 'live'))).catch(() => {});
+      api.get('/stories').then((r) => setStories(r.data || [])).catch(() => {});
       setApps((mine || []).filter((a: any) => !a.is_draft));
     } catch {
       setEvents((e) => e || []);
@@ -110,7 +119,7 @@ export default function Home() {
     { icon: 'calendar', label: 'Auditions', onPress: () => router.push('/(tabs)/events') },
     { icon: 'trophy', label: 'My Journey', onPress: () => router.push('/(tabs)/dashboard') },
     { icon: 'ribbon', label: 'Certificates', onPress: () => router.push({ pathname: '/(tabs)/dashboard', params: { tab: 'certs' } }) },
-    { icon: 'chatbubbles', label: 'Help', onPress: () => router.push('/help') },
+    { icon: 'star', label: 'Vote & Results', onPress: () => router.push('/(tabs)/spotlight') },
   ];
 
   const stars = settings.star_achievements || [];
@@ -139,6 +148,27 @@ export default function Home() {
           <Text style={styles.hello}>{greeting()}{firstName ? ',' : ''}</Text>
           <Text style={styles.name}>{firstName || 'Future Star'} <Text style={{ color: theme.gold }}>✦</Text></Text>
         </View>
+
+        {/* Campaign banners (managed in Admin → Campaigns) */}
+        {promos.length > 0 && (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={cardW + 12} decelerationRate="fast"
+            contentContainerStyle={{ paddingHorizontal: 24, gap: 12, marginTop: 18 }}>
+            {promos.map((p) => (
+              <TouchableOpacity key={p.id} activeOpacity={0.9} style={[styles.promo, { width: cardW }]} testID={`promo-${p.id}`}
+                onPress={() => { tap(); if (p.link?.startsWith('/')) router.push(p.link); else if (p.link) openUrl(p.link); }}>
+                {p.image_url ? <Image source={{ uri: assetUrl(p.image_url) }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : (
+                  <LinearGradient colors={['#3A2A07', '#140E02']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+                )}
+                <LinearGradient colors={['rgba(0,0,0,0.05)', 'rgba(0,0,0,0.85)']} style={StyleSheet.absoluteFill} />
+                <View style={{ padding: 18 }}>
+                  <Text style={styles.promoTitle} numberOfLines={2}>{p.title}</Text>
+                  {p.subtitle ? <Text style={styles.promoSub} numberOfLines={2}>{p.subtitle}</Text> : null}
+                  {p.link ? <View style={styles.promoCta}><Text style={styles.promoCtaTxt}>{p.cta || 'Know more'}</Text><Ionicons name="arrow-forward" size={13} color="#000" /></View> : null}
+                </View>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        )}
 
         {/* Your next step */}
         {next && (
@@ -170,6 +200,13 @@ export default function Home() {
                 </LinearGradient>
               </TouchableOpacity>
             </View>
+          </View>
+        )}
+
+        {/* Live fan voting */}
+        {polls.length > 0 && (
+          <View style={[styles.pad, { marginTop: 18 }]}>
+            {polls.slice(0, 2).map((p) => <PollCard key={p.id} poll={p} onPress={() => { tap(); router.push(`/vote/${p.id}`); }} />)}
           </View>
         )}
 
@@ -253,13 +290,14 @@ export default function Home() {
         </View>
 
         {/* Hall of Fame */}
-        {stars.length > 0 && (
+        {(stories.length > 0 || stars.length > 0) && (
           <View style={styles.section}>
-            <View style={styles.pad}><SectionHeader eyebrow="HALL OF FAME" title="Past Winners" /></View>
+            <View style={styles.pad}><SectionHeader eyebrow="HALL OF FAME" title="Star Stories" action="See all" onAction={() => router.push('/(tabs)/spotlight')} /></View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 24, gap: 12 }}>
-              {stars.map((s, i) => (
-                <TouchableOpacity key={i} style={styles.star} activeOpacity={0.85} onPress={() => openUrl(s.video_url || settings.reality_show_url || '')}>
-                  <Image source={{ uri: s.img }} style={StyleSheet.absoluteFill} />
+              {(stories.length ? stories.map((st) => ({ id: st.id, img: assetUrl(st.photo_url), name: st.name, year: st.achievement || st.headline }))
+                : stars.map((st: any, i: number) => ({ id: `wof-${i}`, img: st.img, name: st.name, year: st.year }))).map((s: any, i: number) => (
+                <TouchableOpacity key={s.id || i} style={styles.star} activeOpacity={0.85} onPress={() => router.push(`/stories/${s.id}`)}>
+                  {s.img ? <Image source={{ uri: s.img }} style={StyleSheet.absoluteFill} /> : null}
                   <LinearGradient colors={['transparent', 'rgba(0,0,0,0.95)']} locations={[0.45, 1]} style={StyleSheet.absoluteFill} />
                   <View style={styles.crown}><Ionicons name="trophy" size={11} color="#000" /></View>
                   <View style={styles.starContent}>
@@ -298,6 +336,11 @@ const styles = themed(() => ({
   logo: { width: 110, height: 46 },
   iconBtn: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: theme.border, backgroundColor: fg(0.05) },
   pad: { paddingHorizontal: 24 },
+  promo: { height: 170, borderRadius: 22, overflow: 'hidden', justifyContent: 'flex-end', borderWidth: 1, borderColor: 'rgba(212,175,55,0.35)', backgroundColor: '#140E02' },
+  promoTitle: { color: '#fff', fontSize: 21, fontFamily: fonts.display },
+  promoSub: { color: 'rgba(255,255,255,0.82)', fontSize: 13, marginTop: 4, lineHeight: 18 },
+  promoCta: { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', backgroundColor: '#D4AF37', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6, marginTop: 10 },
+  promoCtaTxt: { color: '#000', fontSize: 12, fontWeight: '800' },
   hello: { color: theme.textSecondary, fontSize: 14, marginTop: 14 },
   name: { color: theme.white, fontSize: 32, fontFamily: fonts.display, marginTop: 2 },
   eyebrow: { color: theme.gold, fontSize: 10, letterSpacing: 3, fontWeight: '700' },

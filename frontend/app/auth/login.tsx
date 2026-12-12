@@ -10,7 +10,7 @@ import { useAuth } from '../../src/context/AuthContext';
 import GoldButton from '../../src/components/GoldButton';
 import LuxInput from '../../src/components/LuxInput';
 import { theme, themed, fg } from '../../src/theme';
-import { configureGoogleSignIn, signInWithGoogle } from '../../src/utils/googleAuth';
+import { configureGoogleSignIn, signInWithGoogle, completeGoogleWebSignIn } from '../../src/utils/googleAuth';
 import { isAppleSignInAvailable, signInWithApple } from '../../src/utils/appleAuth';
 import { useAppConfig } from '../../src/hooks/useAppConfig';
 import * as AppleAuthentication from 'expo-apple-authentication';
@@ -58,6 +58,19 @@ export default function AuthScreen() {
     // Configure the native Google Sign-In SDK once when this screen mounts
     configureGoogleSignIn();
     isAppleSignInAvailable().then(setAppleAvailable);
+    // Web: finish a Google sign-in that just came back from Google's page
+    if (Platform.OS === 'web') {
+      setLoading(true);
+      completeGoogleWebSignIn()
+        .then((result) => {
+          if (result) {
+            setUser(result.user);
+            routeAfterLogin(result.user);
+          }
+        })
+        .catch((e: any) => setErr(e?.response?.data?.detail || e?.message || 'Google sign-in failed'))
+        .finally(() => setLoading(false));
+    }
   }, []);
 
   useEffect(() => {
