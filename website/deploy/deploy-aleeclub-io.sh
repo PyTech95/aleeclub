@@ -18,7 +18,7 @@ BRANCH=${BRANCH:-main}
 SITE_DIR=/var/www/aleeclub-site
 SITE_CONF=/etc/nginx/sites-available/aleeclub-site
 APP_CONF=/etc/nginx/sites-available/aleeclub-app-io
-VPS_IP=148.135.138.67
+VPS_IP=${VPS_IP:-$(curl -fsS4 https://api.ipify.org || hostname -I | awk '{print $1}')}
 WITH_APP=0; [ "${1:-}" = "--with-app" ] && WITH_APP=1
 
 need_dns() {
@@ -27,7 +27,16 @@ need_dns() {
   [ "$ip" = "$VPS_IP" ] || { echo "STOP: $1 does not point to $VPS_IP yet. Set the DNS A record, wait 10-30 min, run again."; exit 1; }
 }
 
-echo "== 1. DNS check"
+echo "== 0. Packages (installs only what is missing)"
+for p in nginx certbot rsync curl; do command -v $p >/dev/null || MISSING="${MISSING:-} $p"; done
+if [ -n "${MISSING:-}" ]; then
+  apt-get update -y
+  apt-get install -y nginx certbot python3-certbot-nginx rsync curl
+fi
+dpkg -s python3-certbot-nginx >/dev/null 2>&1 || apt-get install -y python3-certbot-nginx
+systemctl enable --now nginx
+
+echo "== 1. DNS check (this server: $VPS_IP)"
 need_dns $DOMAIN; need_dns www.$DOMAIN
 [ $WITH_APP = 1 ] && need_dns $APP_DOMAIN
 
