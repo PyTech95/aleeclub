@@ -100,6 +100,9 @@
 
   // Registration form → WhatsApp
   const form = $('.form');
+  // Preselect the audition city from ?city= (links from the city pages)
+  const qCity = new URLSearchParams(location.search).get('city');
+  if (qCity) { const o = [...form.querySelectorAll('#f-city option')].find((x) => x.value.toLowerCase() === qCity.toLowerCase()); if (o) o.selected = true; }
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const msg = $('.form__msg');
