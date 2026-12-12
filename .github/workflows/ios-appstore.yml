@@ -75,7 +75,12 @@ jobs:
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: |
           mkdir -p "$RUNNER_TEMP/keys"
-          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8"
+          printf '%s\n' "$ASC_KEY_P8" | tr -d '\r' > "$RUNNER_TEMP/keys/AuthKey_${ASC_KEY_ID}.p8"
+
+      - name: Check App Store Connect API key
+        env:
+          KEY_PATH: ${{ runner.temp }}/keys/AuthKey_${{ env.ASC_KEY_ID }}.p8
+        run: node ../.github/ios/check-asc-key.mjs
 
       - name: Archive
         working-directory: frontend/ios
