@@ -1,7 +1,7 @@
 # Builds the iOS app on a GitHub-hosted Mac (no Expo/EAS) and uploads it to App Store Connect / TestFlight.
 #
 # One repository secret is needed (Settings -> Secrets and variables -> Actions):
-#   ASC_KEY_P8          full text of the AuthKey_UY3XR9HQ7C.p8 file
+#   ASC_KEY_P8          full text of the AuthKey_<ASC_KEY_ID>.p8 file (team Admin key)
 # Team ID, key ID and issuer ID are not secret on their own and are set below.
 #
 # Start it from the Actions tab ("Run workflow") or by changing .github/ios/trigger.
@@ -23,7 +23,7 @@ jobs:
     timeout-minutes: 90
     env:
       APPLE_TEAM_ID: B38XS68W4W
-      ASC_KEY_ID: UY3XR9HQ7C
+      ASC_KEY_ID: 6FXFKCT55Q
       ASC_ISSUER_ID: c65ab95e-1501-4eb2-8008-46bb490fbd81
       IOS_BUILD_NUMBER: ${{ github.run_number }}
       EXPO_PUBLIC_BACKEND_URL: https://api.aleeclub.online
@@ -80,7 +80,6 @@ jobs:
       - name: Check App Store Connect API key
         env:
           KEY_PATH: ${{ runner.temp }}/keys/AuthKey_${{ env.ASC_KEY_ID }}.p8
-          OTHER_KEY_IDS: 6FXFKCT55Q,9G9UAQ425Y,D6PSCX332Z,HZ5692Q7RY,P34RRZM946,UG63ZXC28F,XL98NJ5DXP
         run: node ../.github/ios/check-asc-key.mjs
 
       - name: Archive
