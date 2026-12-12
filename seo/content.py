@@ -14,6 +14,8 @@ API = "https://api.aleeclub.online/api"
 PHONE = "+91-9811126746"
 WA = "919811126746"
 EMAIL = "alee_club97@yahoo.co.in"
+# Office address as on Alee Club's Google Business listing (Google Maps, checked 2026-12-12)
+ADDRESS = {"street": "E-3/4, Sector 7, Rohini, near Rohini West Metro Station", "city": "New Delhi", "pin": "110085", "region": "Delhi"}
 SEASON = "2026"
 
 ZONES = {"north": "North", "west": "West", "east": "East", "south": "South"}
@@ -164,7 +166,7 @@ CITIES = [
         "scene": "Delhi is India's fashion capital for designers and fashion weeks, and NCR hosts a steady flow of ad films, music videos and brand shoots. Alee Club alumni from Delhi have walked fashion weeks and fronted campaigns; Pratyaksha Arora, Miss Teen India 2010, was felicitated by the Delhi Chief Minister and later shot Honda Activa and Women's Premier League campaigns.",
         "tips": "Metro access makes Delhi auditions easy to reach. Plan for traffic on audition day and arrive 30 minutes early with a parent if you are under 18.",
         "faq": [
-            ("Where are Alee Club auditions held in Delhi?", "The venue is shared with registered participants before the audition date. Alee Club is based in Delhi NCR, so Delhi usually has the most audition dates in a season."),
+            ("Where are Alee Club auditions held in Delhi?", "The venue is shared with registered participants before the audition date. The Alee Club office is at E-3/4, Sector 7, Rohini, near Rohini West Metro Station, New Delhi 110085, so Delhi usually has the most audition dates in a season."),
             ("I live in Gurugram or Noida. Should I choose Delhi?", "Yes. The Delhi audition covers the whole NCR, including Gurugram, Noida, Greater Noida, Ghaziabad and Faridabad."),
         ],
     },

@@ -13,7 +13,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from content import (API, APP_EVENT, APP_EVENTS, CITIES, EMAIL, GUIDES, PHONE, SEASON, SITE, TYPES, WA, ZONES)  # noqa: E402
+from content import (ADDRESS, API, APP_EVENT, APP_EVENTS, CITIES, EMAIL, GUIDES, PHONE, SEASON, SITE, TYPES, WA, ZONES)  # noqa: E402
 
 ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "website")
 TODAY = datetime.date.today().isoformat()
@@ -117,7 +117,7 @@ def footer():
   {zones}
   <div><h3>Auditions</h3>{types}</div>
   <div><h3>Guides</h3>{guides}<h3>Alee Club</h3><a href="/">Home</a><a href="/#about">About</a><a href="/#contact">Contact</a><a href="https://app.aleeclub.online/privacy-policy" rel="noopener">Privacy Policy</a></div>
-</div><p class="wrap foot__bottom">© Alee Club, Miss &amp; Mr Teen India since 1997 · Delhi NCR · <a href="tel:{PHONE}">+91 98111 26746</a> · <a href="mailto:{EMAIL}">{EMAIL}</a></p></footer>
+</div><p class="wrap foot__bottom">© Alee Club, Miss &amp; Mr Teen India since 1997 · {e(ADDRESS['street'])}, {ADDRESS['city']} {ADDRESS['pin']} · <a href="tel:{PHONE}">+91 98111 26746</a> · <a href="mailto:{EMAIL}">{EMAIL}</a></p></footer>
 <a class="wa" href="https://wa.me/{WA}?text=Hi%20Alee%20Club%2C%20I%20want%20to%20know%20about%20auditions." target="_blank" rel="noopener" aria-label="Chat on WhatsApp">WhatsApp</a>'''
 
 
