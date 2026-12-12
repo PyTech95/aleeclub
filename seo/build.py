@@ -13,7 +13,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from content import (ADDRESS, API, APP_EVENT, APP_EVENTS, CITIES, EMAIL, GUIDES, PHONE, SEASON, SITE, TYPES, WA, ZONES)  # noqa: E402
+from content import (ADDRESS, API, GA4_ID, APP_EVENT, APP_EVENTS, CITIES, EMAIL, GUIDES, PHONE, SEASON, SITE, TYPES, WA, ZONES)  # noqa: E402
 
 ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "website")
 TODAY = datetime.date.today().isoformat()
@@ -146,6 +146,8 @@ def page(path, title, desc, body, schemas, lang="en", og_image="/assets/img/og.j
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,800;1,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/css/seo.css">
+<script async src="https://www.googletagmanager.com/gtag/js?id={GA4_ID}"></script>
+<script>window.dataLayer=window.dataLayer||[];function gtag(){{dataLayer.push(arguments);}}gtag("js",new Date());gtag("config","{GA4_ID}");</script>
 {s}
 </head>
 <body>

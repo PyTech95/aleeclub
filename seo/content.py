@@ -17,6 +17,7 @@ EMAIL = "alee_club97@yahoo.co.in"
 # Office address as on Alee Club's Google Business listing (Google Maps, checked 2026-12-12)
 ADDRESS = {"street": "E-3/4, Sector 7, Rohini, near Rohini West Metro Station", "city": "New Delhi", "pin": "110085", "region": "Delhi"}
 SEASON = "2026"
+GA4_ID = "G-Q69QS42FZY"  # Google Analytics 4, account "Alee Club" (rajeev.pytech@gmail.com)
 
 ZONES = {"north": "North", "west": "West", "east": "East", "south": "South"}
 
