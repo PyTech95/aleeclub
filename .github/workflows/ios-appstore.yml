@@ -98,10 +98,11 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KCPW" "$KC" >/dev/null
           security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
           security find-identity -v -p codesigning "$KC"
-          for d in "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
-            mkdir -p "$d"; cp "$OUT_DIR/profile.mobileprovision" "$d/$PROFILE_UUID.mobileprovision"
-          done
           security cms -D -i "$OUT_DIR/profile.mobileprovision" > "$RUNNER_TEMP/profile.plist"
+          UUID=$(/usr/libexec/PlistBuddy -c "Print :UUID" "$RUNNER_TEMP/profile.plist")
+          for d in "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
+            mkdir -p "$d"; cp "$OUT_DIR/profile.mobileprovision" "$d/$UUID.mobileprovision"
+          done
           for k in Name UUID TeamIdentifier:0 Platform:0 ExpirationDate Entitlements:application-identifier Entitlements:aps-environment; do
             echo "$k = $(/usr/libexec/PlistBuddy -c "Print :$k" "$RUNNER_TEMP/profile.plist")"
           done
