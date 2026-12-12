@@ -263,6 +263,47 @@
   </div>
 </section>
 
+<!-- ============ SPOTLIGHT: live voting, results, star stories (from the Alee Club API) ============ -->
+<section class="spot section section--ink" id="spotlight" aria-label="Fan voting, results and star stories">
+  <div class="wrap">
+    <div class="section__head">
+      <p class="eyebrow eyebrow--light reveal">Live on the Alee Club app</p>
+      <h2 class="h2 split">Vote. Celebrate. <em>Get discovered.</em></h2>
+      <p class="section__sub reveal">Follow every round, cheer for your favourite contestant with a free daily vote, and see the winners the moment results are announced.</p>
+    </div>
+
+    <div class="spot__how">
+      <div class="spot__step reveal-card"><span>01</span><b>Register in 2 minutes</b><small>Pick your city and category. Parents register kids with consent.</small></div>
+      <div class="spot__step reveal-card"><span>02</span><b>Get your call letter</b><small>Date, reporting time, venue and roll number, right in the app.</small></div>
+      <div class="spot__step reveal-card"><span>03</span><b>Clear the rounds</b><small>Screening, city audition, semi-final, grand finale. Track each step live.</small></div>
+      <div class="spot__step reveal-card"><span>04</span><b>Fans vote, jury crowns</b><small>Free People&rsquo;s Choice voting. Results announced on the app.</small></div>
+    </div>
+
+    <div class="spot__block" data-spot="polls" hidden>
+      <h3 class="spot__title"><i class="spot__live"></i>Voting is live</h3>
+      <div class="spot__polls"></div>
+    </div>
+
+    <div class="spot__block" data-spot="results" hidden>
+      <h3 class="spot__title">Latest results</h3>
+      <div class="spot__results"></div>
+    </div>
+
+    <div class="spot__block" data-spot="stories" hidden>
+      <h3 class="spot__title">Star stories</h3>
+      <div class="spot__stories"></div>
+    </div>
+
+    <div class="spot__track">
+      <div>
+        <b>Already registered?</b>
+        <span>Sign in to track your rounds, download your call letter and get audition updates.</span>
+      </div>
+      <a class="btn btn--gold magnetic" href="https://app.aleeclub.online/dashboard" target="_blank" rel="noopener"><span>Track my audition</span></a>
+    </div>
+  </div>
+</section>
+
 <!-- ============ STAR ACHIEVERS ============ -->
 <section class="stars section" id="stars">
   <div class="wrap">
@@ -349,7 +390,9 @@
         <li class="reveal"><span>✦</span>Browse upcoming auditions in your city</li>
         <li class="reveal"><span>✦</span>Apply for Miss &amp; Mr Teen India, Kids and Mrs India with your photos</li>
         <li class="reveal"><span>✦</span>Pay the entry fee securely</li>
-        <li class="reveal"><span>✦</span>Track your application in My Journey</li>
+        <li class="reveal"><span>✦</span>Track every round and get your audition call letter</li>
+        <li class="reveal"><span>✦</span>Instant audition updates and result alerts</li>
+        <li class="reveal"><span>✦</span>Vote free for your favourite in People&rsquo;s Choice</li>
         <li class="reveal"><span>✦</span>Download your participation certificate</li>
       </ul>
       <div class="app__stores reveal">
@@ -485,5 +528,6 @@
 <script src="vendor/lenis.min.js"></script>
 <script src="js/data.js"></script>
 <script src="js/main.js"></script>
+<script src="js/live.js"></script>
 </body>
 </html>

@@ -20,7 +20,7 @@ const notify = (title: string, msg: string) => {
 export default function Apply() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const [event, setEvent] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [step, setStep] = useState<'form' | 'pay' | 'done'>('form');
@@ -28,20 +28,52 @@ export default function Apply() {
   const [consent, setConsent] = useState(false);
   const [devMockOrder, setDevMockOrder] = useState<any>(null);
   const [createdApp, setCreatedApp] = useState<any>(null);
+  const [forWho, setForWho] = useState<'self' | 'child'>('self');
+  const [publicOk, setPublicOk] = useState(false);
+  const [existing, setExisting] = useState<any[]>([]);
+  const [showForm, setShowForm] = useState(true);
 
   useEffect(() => {
-    api.get(`/events/${id}`).then((r) => setEvent(r.data));
+    api.get(`/events/${id}`).then((r) => {
+      setEvent(r.data);
+      // Kids events are always registered by a parent or guardian
+      if ((r.data?.max_age ?? 99) < 13) setForWho('child');
+    });
   }, [id]);
 
+  // Already registered for this event? Offer to continue (payment / tracking) instead of a duplicate.
   useEffect(() => {
-    if (user) setForm((f) => ({
-      ...f,
-      full_name: f.full_name || user.name || '',
-      phone: f.phone || user.phone || '',
-      city: f.city || user.city || '',
-      age: f.age || (user.age ? String(user.age) : ''),
-    }));
-  }, [user]);
+    if (!user) return;
+    api.get('/applications/mine').then(({ data }) => {
+      const mine = (data || []).filter((a: any) => a.event_id === id && !a.is_draft);
+      setExisting(mine);
+      if (mine.length) setShowForm(false);
+    }).catch(() => {});
+  }, [user, id]);
+
+  useEffect(() => {
+    if (!user) return;
+    if (forWho === 'self') {
+      setForm((f) => ({
+        ...f,
+        full_name: f.full_name || user.name || '',
+        phone: f.phone || user.phone || '',
+        city: f.city || user.city || '',
+        age: f.age || (user.age ? String(user.age) : ''),
+      }));
+    } else {
+      // A parent registers the child: the parent's details become the guardian's.
+      setForm((f) => ({
+        ...f,
+        full_name: f.full_name === user.name ? '' : f.full_name,
+        age: f.age === (user.age ? String(user.age) : '') ? '' : f.age,
+        phone: f.phone || user.phone || '',
+        city: f.city || user.city || '',
+        guardian_name: f.guardian_name || user.name || '',
+        guardian_phone: f.guardian_phone || user.phone || '',
+      }));
+    }
+  }, [user, forWho]);
 
   const ageNum = parseInt(form.age, 10);
   const isMinor = !isNaN(ageNum) && ageNum < 18;
@@ -72,8 +104,16 @@ export default function Apply() {
         guardian_name: isMinor ? form.guardian_name.trim() : '',
         guardian_phone: isMinor ? form.guardian_phone.trim() : '',
         guardian_consent: isMinor ? consent : false,
+        public_consent: publicOk,
+        registering_for: forWho,
       });
       setCreatedApp(data);
+      // Save missing details to the profile so the next registration is pre-filled
+      if (forWho === 'self' && user && (!user.phone || !user.city || !user.age)) {
+        api.put('/users/me', {
+          phone: user.phone || form.phone, city: user.city || form.city, age: user.age || ageNum,
+        }).catch(() => {});
+      }
       if (data.fee > 0 && data.payment_status !== 'paid') setStep('pay');
       else setStep('done');
     } catch (e: any) {
@@ -105,7 +145,19 @@ export default function Apply() {
     } finally { setLoading(false); }
   };
 
-  if (!event) return null;
+  if (!event || authLoading) return <View style={{ flex: 1, backgroundColor: theme.bg }} />;
+  if (!user) {
+    return (
+      <View style={{ flex: 1, backgroundColor: theme.bg, alignItems: 'center', justifyContent: 'center', padding: 30 }}>
+        <Ionicons name="person-circle-outline" size={56} color={theme.gold} />
+        <Text style={[styles.doneTitle, { fontSize: 22 }]}>Sign in to register</Text>
+        <Text style={styles.doneSub}>Create a free account in seconds. You can then track your audition, get updates and vote.</Text>
+        <GoldButton title="Sign in / Create account" onPress={() => router.push('/auth/login')} style={{ marginTop: 22, alignSelf: 'stretch' }} />
+        <TouchableOpacity onPress={() => router.back()} style={{ marginTop: 14 }}><Text style={styles.backHome}>Go back</Text></TouchableOpacity>
+      </View>
+    );
+  }
+  const stepIdx = step === 'form' ? 0 : step === 'pay' ? 1 : 2;
 
   const ebFee = event.early_bird_fee || 0;
   const ebDeadline = event.early_bird_deadline || '';
@@ -125,7 +177,41 @@ export default function Apply() {
 
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={{ padding: 24, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
-          {step === 'form' && (
+          <View style={styles.steps}>
+            {['Details', 'Payment', 'Done'].map((l, i) => (
+              <React.Fragment key={l}>
+                <View style={styles.stepItem}>
+                  <View style={[styles.stepDot, i <= stepIdx && styles.stepDotOn]}>
+                    {i < stepIdx ? <Ionicons name="checkmark" size={12} color="#000" /> : <Text style={[styles.stepNum, i <= stepIdx && { color: '#000' }]}>{i + 1}</Text>}
+                  </View>
+                  <Text style={[styles.stepLbl, i <= stepIdx && { color: theme.gold }]}>{l}</Text>
+                </View>
+                {i < 2 ? <View style={[styles.stepLine, i < stepIdx && { backgroundColor: theme.gold }]} /> : null}
+              </React.Fragment>
+            ))}
+          </View>
+
+          {step === 'form' && !showForm && (
+            <>
+              <Text style={styles.exTitle}>You’re already registered</Text>
+              {existing.map((a) => (
+                <View key={a.id} style={styles.exCard}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.exName}>{a.full_name}</Text>
+                    <Text style={styles.eventMeta}>ALEE-{String(a.id).slice(0, 8).toUpperCase()} · {a.payment_status === 'pending' ? 'Fee pending' : 'Confirmed'}</Text>
+                  </View>
+                  {a.payment_status === 'pending'
+                    ? <GoldButton small title="Pay now" onPress={() => router.push(`/payment/${a.id}`)} />
+                    : <GoldButton small variant="secondary" title="Track" onPress={() => router.push(`/track/${a.id}`)} />}
+                </View>
+              ))}
+              <TouchableOpacity onPress={() => { setShowForm(true); setForWho('child'); setForm((f) => ({ ...f, full_name: '', age: '' })); }} style={{ marginTop: 16, alignSelf: 'center' }} testID="register-another">
+                <Text style={styles.backHome}>+ Register another child for this event</Text>
+              </TouchableOpacity>
+            </>
+          )}
+
+          {step === 'form' && showForm && (
             <>
               <View style={styles.eventCard}>
                 <Text style={styles.eventEyebrow}>{event.category.toUpperCase()}</Text>
@@ -133,7 +219,16 @@ export default function Apply() {
                 <Text style={styles.eventMeta}>{event.city} · {event.start_date}</Text>
               </View>
 
-              <Text style={styles.label}>Full Name</Text>
+              <Text style={styles.label}>Who is taking part?</Text>
+              <View style={styles.chipRow}>
+                {([['self', 'Myself'], ['child', 'My child']] as const).map(([v, l]) => (
+                  <TouchableOpacity key={v} onPress={() => setForWho(v)} style={[styles.chip, forWho === v && styles.chipActive]} testID={`for-${v}`}>
+                    <Text style={[styles.chipTxt, forWho === v && styles.chipTxtActive]}>{l}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              <Text style={styles.label}>{forWho === 'child' ? "Child's Full Name" : 'Full Name'}</Text>
               <TextInput value={form.full_name} onChangeText={(t) => setForm({ ...form, full_name: t })} placeholder="Your name" placeholderTextColor={theme.textMuted} style={styles.input} testID="reg-name" />
               <Text style={styles.label}>Age</Text>
               <TextInput value={form.age} onChangeText={(t) => setForm({ ...form, age: t.replace(/[^0-9]/g, '') })} placeholder={`${event.min_age ?? ''}–${event.max_age ?? ''}`} keyboardType="number-pad" maxLength={3} placeholderTextColor={theme.textMuted} style={styles.input} testID="reg-age" />
@@ -169,6 +264,13 @@ export default function Apply() {
                 </View>
               )}
 
+              <TouchableOpacity onPress={() => setPublicOk(!publicOk)} style={[styles.consentRow, { marginTop: 18 }]} testID="reg-public-consent">
+                <Ionicons name={publicOk ? 'checkbox' : 'square-outline'} size={22} color={theme.gold} />
+                <Text style={styles.consentTxt}>
+                  Optional: show {forWho === 'child' ? 'my child’s' : 'my'} name, city and photo in public fan voting and results if selected. You can change this any time in the audition tracker.
+                </Text>
+              </TouchableOpacity>
+
               <View style={styles.priceCard}>
                 <LinearGradient colors={['rgba(212,175,55,0.15)', 'rgba(212,175,55,0.02)']} style={StyleSheet.absoluteFill} />
                 <Text style={styles.priceEyebrow}>{ebActive ? 'EARLY BIRD PRICE' : 'REGISTRATION FEE'}</Text>
@@ -179,7 +281,7 @@ export default function Apply() {
                 {ebActive && <Text style={styles.priceSave}>Save ₹{Math.round((event.fee - ebFee) / 100)} — ends {ebDeadline}</Text>}
               </View>
 
-              <GoldButton title={`Continue to Pay ₹${Math.round(displayFee / 100)}`} onPress={submit} loading={loading} testID="continue-pay" />
+              <GoldButton title={displayFee > 0 ? `Continue to Pay ₹${Math.round(displayFee / 100)}` : 'Complete Registration'} onPress={submit} loading={loading} testID="continue-pay" />
             </>
           )}
 
@@ -277,5 +379,15 @@ const styles = themed(() => ({
   regNumCard: { marginTop: 28, padding: 20, borderRadius: 16, borderWidth: 1, borderColor: theme.borderGold, backgroundColor: 'rgba(212,175,55,0.06)', alignItems: 'center', alignSelf: 'stretch' },
   regLabel: { color: theme.gold, fontSize: 10, letterSpacing: 2, fontWeight: '700' },
   regNum: { color: theme.white, fontSize: 26, fontWeight: '800', letterSpacing: 3, marginTop: 8 },
-  backHome: { color: theme.gold, fontSize: 13, letterSpacing: 1, fontWeight: '600' },
+  backHome: { color: theme.gold, fontSize: 13, letterSpacing: 1, fontWeight: '600', textAlign: 'center' },
+  steps: { flexDirection: 'row', alignItems: 'center', marginBottom: 22 },
+  stepItem: { alignItems: 'center', gap: 4 },
+  stepDot: { width: 24, height: 24, borderRadius: 12, borderWidth: 1, borderColor: theme.border, alignItems: 'center', justifyContent: 'center' },
+  stepDotOn: { backgroundColor: theme.gold, borderColor: theme.gold },
+  stepNum: { color: theme.textMuted, fontSize: 11, fontWeight: '700' },
+  stepLbl: { color: theme.textMuted, fontSize: 10, fontWeight: '700', letterSpacing: 1 },
+  stepLine: { flex: 1, height: 2, backgroundColor: theme.border, marginHorizontal: 6, marginBottom: 16 },
+  exTitle: { color: theme.white, fontSize: 20, fontFamily: 'PlayfairDisplay_600SemiBold', marginBottom: 12 },
+  exCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 16, borderWidth: 1, borderColor: theme.borderGold, backgroundColor: theme.raisedGold, marginBottom: 10 },
+  exName: { color: theme.white, fontSize: 16, fontWeight: '700' },
 }));

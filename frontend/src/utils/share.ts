@@ -29,3 +29,18 @@ export function openUrl(url: string) {
     Linking.openURL(url).catch(() => {});
   }
 }
+
+/** Share any app page (voting, results, a star story) with a web link that also works without the app. */
+export async function sharePath(path: string, title: string, text: string) {
+  const url = `${WEB_APP_URL}${path}`;
+  const message = `${text}\n${url}`;
+  if (Platform.OS === 'web') {
+    const nav: any = (globalThis as any).navigator;
+    if (nav?.share) {
+      try { await nav.share({ title, text, url }); return; } catch { return; }
+    }
+    (globalThis as any).window?.open(`https://wa.me/?text=${encodeURIComponent(message)}`, '_blank');
+    return;
+  }
+  try { await Share.share({ message, url, title }); } catch {}
+}
