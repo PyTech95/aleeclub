@@ -17,9 +17,13 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,700;0,800;0,900;1,500;1,700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="css/style.css" />
+<link rel="stylesheet" href="css/home-seo.css" />
 <script>document.documentElement.classList.add('js');</script>
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"Organization","name":"Alee Club","alternateName":"Alee Club Miss & Mr Teen India","foundingDate":"1997","url":"https://aleeclub.io/","logo":"https://aleeclub.io/assets/img/icon-512.png","email":"alee_club97@yahoo.co.in","telephone":"+91-9811126746","address":{"@type":"PostalAddress","addressRegion":"Delhi NCR","addressCountry":"IN"},"sameAs":["https://www.instagram.com/teenindia/"]}
+{"@context":"https://schema.org","@type":"Organization","@id":"https://aleeclub.io/#org","name":"Alee Club","alternateName":"Alee Club Miss & Mr Teen India","foundingDate":"1997","url":"https://aleeclub.io/","logo":"https://aleeclub.io/assets/img/icon-512.png","email":"alee_club97@yahoo.co.in","telephone":"+91-9811126746","address":{"@type":"PostalAddress","addressRegion":"Delhi NCR","addressCountry":"IN"},"sameAs":["https://www.instagram.com/teenindia/"]}
+</script>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebSite","@id":"https://aleeclub.io/#website","url":"https://aleeclub.io/","name":"Alee Club","publisher":{"@id":"https://aleeclub.io/#org"},"inLanguage":"en-IN"}
 </script>
 </head>
 <body class="is-loading">
@@ -62,7 +66,7 @@
     <a href="#about">About Alee Club</a>
     <a href="#events">Alee Events</a>
     <a href="#journey">The Journey</a>
-    <a href="#cities">Audition Cities</a>
+    <a href="/auditions/">Audition Cities</a>
     <a href="#fame">Wall of Fame</a>
     <a href="#stars">Star Achievers</a>
     <a href="#honours">Awards</a>
@@ -230,11 +234,20 @@
       <p class="section__sub reveal">Next season tours India to find the next Miss and Mr Teen India.</p>
     </div>
     <div class="zones">
-      <div class="zone reveal-card"><h3><span>N</span>North</h3><ul><li>Delhi</li><li>Chandigarh</li><li>Kanpur</li><li>Lucknow</li><li>Indore</li></ul></div>
-      <div class="zone reveal-card"><h3><span>W</span>West</h3><ul><li>Mumbai</li><li>Pune</li><li>Jaipur</li><li>Ahmedabad</li><li>Nagpur</li></ul></div>
-      <div class="zone reveal-card"><h3><span>E</span>East</h3><ul><li>Kolkata</li><li>Patna</li><li>Ranchi</li><li>Bhubaneswar</li></ul></div>
-      <div class="zone reveal-card"><h3><span>S</span>South</h3><ul><li>Bengaluru</li><li>Hyderabad</li></ul></div>
+      <div class="zone reveal-card"><h3><span>N</span>North</h3><ul><li><a href="/auditions/delhi/">Delhi</a></li><li><a href="/auditions/chandigarh/">Chandigarh</a></li><li><a href="/auditions/kanpur/">Kanpur</a></li><li><a href="/auditions/lucknow/">Lucknow</a></li><li><a href="/auditions/indore/">Indore</a></li></ul></div>
+      <div class="zone reveal-card"><h3><span>W</span>West</h3><ul><li><a href="/auditions/mumbai/">Mumbai</a></li><li><a href="/auditions/pune/">Pune</a></li><li><a href="/auditions/jaipur/">Jaipur</a></li><li><a href="/auditions/ahmedabad/">Ahmedabad</a></li><li><a href="/auditions/nagpur/">Nagpur</a></li></ul></div>
+      <div class="zone reveal-card"><h3><span>E</span>East</h3><ul><li><a href="/auditions/kolkata/">Kolkata</a></li><li><a href="/auditions/patna/">Patna</a></li><li><a href="/auditions/ranchi/">Ranchi</a></li><li><a href="/auditions/bhubaneswar/">Bhubaneswar</a></li></ul></div>
+      <div class="zone reveal-card"><h3><span>S</span>South</h3><ul><li><a href="/auditions/bengaluru/">Bengaluru</a></li><li><a href="/auditions/hyderabad/">Hyderabad</a></li></ul></div>
     </div>
+      <div class="finder reveal" id="finder">
+      <label for="finder-q">Find auditions near you</label>
+      <div class="finder__row"><input id="finder-q" list="finder-list" placeholder="Type your city or town, e.g. Barabanki, Surat, Mysuru" autocomplete="address-level2" /><datalist id="finder-list"></datalist>
+      <button type="button" class="btn btn--gold" data-finder-go><span>Find</span></button></div>
+      <button type="button" class="finder__geo" data-geo>📍 Use my location</button>
+      <p class="finder__out" role="status" aria-live="polite"></p>
+      <p class="finder__all"><a href="/auditions/">All audition cities</a> · <a href="/auditions/miss-mr-teen-india/">Teen India</a> · <a href="/auditions/modelling/">Modelling</a> · <a href="/auditions/acting/">Acting</a> · <a href="/auditions/kids/">Kids</a> · <a href="/auditions/mrs-india/">Mrs India</a></p>
+    </div>
+
   </div>
 </section>
 
@@ -454,7 +467,7 @@
     </div>
     <div>
       <h4>Explore</h4>
-      <a href="#about">About</a><a href="#events">Events</a><a href="#fame">Wall of Fame</a><a href="#stars">Star Achievers</a><a href="#register">Audition Entry</a>
+      <a href="#about">About</a><a href="#events">Events</a><a href="#fame">Wall of Fame</a><a href="#stars">Star Achievers</a><a href="#register">Audition Entry</a><a href="/auditions/">Auditions by City</a><a href="/guides/how-to-spot-fake-auditions/">Spot Fake Auditions</a>
     </div>
     <div>
       <h4>App</h4>
@@ -484,6 +497,8 @@
 <script src="vendor/SplitText.min.js"></script>
 <script src="vendor/lenis.min.js"></script>
 <script src="js/data.js"></script>
+<script src="js/cities.js" defer></script>
+<script src="js/seo.js" defer></script>
 <script src="js/main.js"></script>
 </body>
 </html>
