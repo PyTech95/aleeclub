@@ -10,7 +10,10 @@ DIR=/docker/aleeclub-app
 CADDYFILE=${CADDYFILE:-/docker/farmerfoods/deploy/edge/Caddyfile}
 EDGE=${EDGE:-edge-caddy-1}
 APP_DOMAIN=${APP_DOMAIN:-app.aleeclub.io}
-API_URL=${API_URL:-https://api.aleeclub.online}
+# The app calls its own domain; nginx forwards /api/ to the real API server
+# (same-origin, so the API server needs no CORS change).
+API_UPSTREAM=${API_UPSTREAM:-api.aleeclub.online}
+API_URL=${API_URL:-https://$APP_DOMAIN}
 GOOGLE_WEB_CLIENT_ID=${GOOGLE_WEB_CLIENT_ID:-381580055497-rot4q5b0vbpc7v59vbvu6tj2mkju41tp.apps.googleusercontent.com}
 
 echo "== 1. Download code ($BRANCH)"
@@ -29,15 +32,24 @@ docker run --rm -v "$DIR/src/frontend:/app" -w /app \
 rm -rf html.old; [ -d html ] && mv html html.old
 mv src/frontend/dist html
 rm -rf src
-cat > site.conf <<'NGX'
+cat > site.conf <<NGX
 server {
     listen 80;
     server_name _;
     root /usr/share/nginx/html;
     index index.html;
     absolute_redirect off;
-    location /_expo/ { expires 30d; add_header Cache-Control "public, immutable"; try_files $uri =404; }
-    location / { try_files $uri $uri.html $uri/index.html /index.html; }
+    client_max_body_size 30m;
+    location /api/ {
+        proxy_pass https://$API_UPSTREAM;
+        proxy_ssl_server_name on;
+        proxy_set_header Host $API_UPSTREAM;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_read_timeout 120s;
+    }
+    location /_expo/ { expires 30d; add_header Cache-Control "public, immutable"; try_files \$uri =404; }
+    location / { try_files \$uri \$uri.html \$uri/index.html /index.html; }
     gzip on;
     gzip_types text/css application/javascript application/json image/svg+xml;
 }
@@ -67,4 +79,4 @@ else
   fi
 fi
 docker exec "$EDGE" caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
-echo "DONE: https://$APP_DOMAIN (API: $API_URL must allow this origin in ALLOWED_ORIGINS)"
+echo "DONE: https://$APP_DOMAIN (API proxied to $API_UPSTREAM)"
