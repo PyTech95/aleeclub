@@ -64,7 +64,11 @@ jobs:
 
       - name: Install CocoaPods
         working-directory: frontend/ios
-        run: pod install
+        run: |
+          # GoogleSignIn 8 pulls in AppCheckCore (Swift), whose deps need module maps when pods are static libraries.
+          ruby -e 'p=File.read("Podfile"); m="use_expo_modules!"; abort("no #{m}") unless p.include?(m); p.sub!(m, m + "\n  pod \"GoogleUtilities\", :modular_headers => true\n  pod \"RecaptchaInterop\", :modular_headers => true"); File.write("Podfile", p)'
+          grep -n -A2 "use_expo_modules!" Podfile
+          pod install
 
       - name: Write App Store Connect API key
         env:
