@@ -6,6 +6,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import { api } from '../../src/api';
 import { theme, themed, fg } from '../../src/theme';
+import { IN_APP_PAYMENTS } from '../../src/utils/payments';
 import StatusTimeline from '../../src/components/StatusTimeline';
 import GoldButton from '../../src/components/GoldButton';
 
@@ -28,7 +29,7 @@ export default function ApplicationDetail() {
     </View>
   );
 
-  const canPay = appd.fee > 0 && appd.payment_status !== 'paid';
+  const canPay = IN_APP_PAYMENTS && appd.fee > 0 && appd.payment_status !== 'paid';
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.bg }}>

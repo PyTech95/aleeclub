@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { api } from '../../src/api';
 import { theme, fonts, categoryMeta, gradients, themed, fg, bgA } from '../../src/theme';
+import { IN_APP_PAYMENTS } from '../../src/utils/payments';
 import { useAuth } from '../../src/context/AuthContext';
 import EventBanner from '../../src/components/EventBanner';
 import { formatDate, currentFee, daysUntil, isOpen } from '../../src/utils/eventInfo';
@@ -15,7 +16,9 @@ import { useSiteSettings } from '../../src/hooks/useSiteSettings';
 
 const HOW_IT_WORKS = [
   { icon: 'create-outline', title: 'Apply online', text: 'Fill your details and upload photos in a few minutes.' },
-  { icon: 'card-outline', title: 'Pay the entry fee', text: 'Secure payment by UPI, card or net banking.' },
+  IN_APP_PAYMENTS
+    ? { icon: 'card-outline', title: 'Pay the entry fee', text: 'Secure payment by UPI, card or net banking.' }
+    : { icon: 'mail-outline', title: 'Get next steps by email', text: 'Our team emails you the fee and audition details.' },
   { icon: 'people-outline', title: 'Audition', text: 'Shortlisted participants are called for the audition.' },
   { icon: 'trophy-outline', title: 'Results', text: 'Track every update and get your certificate in the app.' },
 ];
@@ -141,7 +144,7 @@ export default function EventDetail() {
               <View style={{ flex: 1 }}>
                 <Text style={styles.ebTitle}>Early bird: save ₹{fee.regular - fee.rupees}</Text>
                 <Text style={styles.ebSub}>
-                  Pay ₹{fee.rupees} instead of ₹{fee.regular} until {formatDate(event.early_bird_deadline)}
+                  {IN_APP_PAYMENTS ? 'Pay ' : ''}₹{fee.rupees} instead of ₹{fee.regular} until {formatDate(event.early_bird_deadline)}
                   {ebLeft !== null && ebLeft <= 7 ? ` (${ebLeft === 0 ? 'today only' : `${ebLeft} days left`})` : ''}
                 </Text>
               </View>

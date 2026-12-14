@@ -9,6 +9,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { api } from '../../src/api';
 import { useAuth } from '../../src/context/AuthContext';
 import { theme, fonts, CATEGORY_META, gradients, themed, fg } from '../../src/theme';
+import { IN_APP_PAYMENTS } from '../../src/utils/payments';
 import { logoB64 } from '../../src/logoImage';
 import EventCard from '../../src/components/EventCard';
 import SectionHeader from '../../src/components/SectionHeader';
@@ -78,7 +79,7 @@ export default function Home() {
   // ---------- "Your next step" ----------
   let next: { title: string; sub: string; cta: string; icon: any; onPress: () => void } | null = null;
   if (user) {
-    if (latestApp && latestApp.payment_status === 'pending') {
+    if (IN_APP_PAYMENTS && latestApp && latestApp.payment_status === 'pending') {
       next = {
         title: 'Complete your payment',
         sub: `Your application for ${latestApp.event_title} is waiting for the entry fee.`,
@@ -112,8 +113,10 @@ export default function Home() {
       };
     }
   }
-  const stepIdx = !latestApp ? (prog.percent >= 60 ? 1 : 0) : latestApp.payment_status === 'pending' ? 2 : ['selected', 'rejected'].includes(latestApp.status) ? 4 : 3;
-  const STEPS = ['Profile', 'Apply', 'Pay', 'Review', 'Result'];
+  const fullIdx = !latestApp ? (prog.percent >= 60 ? 1 : 0) : latestApp.payment_status === 'pending' ? 2 : ['selected', 'rejected'].includes(latestApp.status) ? 4 : 3;
+  // iOS has no Pay step (fees are handled by email), so its tracker skips it.
+  const stepIdx = IN_APP_PAYMENTS ? fullIdx : fullIdx <= 1 ? fullIdx : fullIdx === 4 ? 3 : 2;
+  const STEPS = IN_APP_PAYMENTS ? ['Profile', 'Apply', 'Pay', 'Review', 'Result'] : ['Profile', 'Apply', 'Review', 'Result'];
 
   const quick = [
     { icon: 'calendar', label: 'Auditions', onPress: () => router.push('/(tabs)/events') },

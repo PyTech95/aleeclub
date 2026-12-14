@@ -6,6 +6,7 @@ import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { api } from '../../src/api';
 import { useAuth } from '../../src/context/AuthContext';
 import { theme, themed, fg } from '../../src/theme';
+import { IN_APP_PAYMENTS } from '../../src/utils/payments';
 import NotificationBell from '../../src/components/NotificationBell';
 
 // Getters so the colours follow the light/dark theme.
@@ -68,7 +69,7 @@ export default function Dashboard() {
           {[
             { id: 'apps', label: 'My Applications' },
             { id: 'notif', label: `Alerts${unread ? ` (${unread})` : ''}` },
-            { id: 'payments', label: 'Payments' },
+            ...(IN_APP_PAYMENTS ? [{ id: 'payments', label: 'Payments' }] : []),
             { id: 'certs', label: 'Certificates' },
           ].map((t) => (
             <TouchableOpacity key={t.id} onPress={() => setTab(t.id as any)} style={[styles.tab, tab === t.id && styles.tabActive]} testID={`tab-${t.id}`}>

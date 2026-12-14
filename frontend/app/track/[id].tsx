@@ -6,6 +6,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import { api } from '../../src/api';
 import { theme, themed, fg, fonts } from '../../src/theme';
+import { IN_APP_PAYMENTS, OFFLINE_FEE_NOTE } from '../../src/utils/payments';
 import GoldButton from '../../src/components/GoldButton';
 import { useAppConfig } from '../../src/hooks/useAppConfig';
 import { formatDate } from '../../src/utils/eventInfo';
@@ -110,7 +111,16 @@ export default function TrackJourney() {
           </View>
 
           {/* Payment pending */}
-          {a.payment_status === 'pending' ? (
+          {a.payment_status === 'pending' && !IN_APP_PAYMENTS ? (
+            <View style={styles.alert} testID="track-fee-email">
+              <Ionicons name="mail" size={20} color={theme.gold} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.alertTitle}>Registration received</Text>
+                <Text style={styles.alertSub}>{OFFLINE_FEE_NOTE}</Text>
+              </View>
+            </View>
+          ) : null}
+          {a.payment_status === 'pending' && IN_APP_PAYMENTS ? (
             <TouchableOpacity style={styles.alert} onPress={() => router.push(`/payment/${a.id}`)} testID="track-pay">
               <Ionicons name="card" size={20} color={theme.gold} />
               <View style={{ flex: 1 }}>
