@@ -8,6 +8,7 @@ import { assetUrl, timeLeft, formatDateTime } from '../utils/media';
 /** Card for a fan-voting poll (Spotlight and Home). Always dark gold, in both themes. */
 export default function PollCard({ poll, onPress }: { poll: any; onPress: () => void }) {
   const live = poll.state === 'live';
+  const count = poll.candidate_count ?? (poll.candidates || []).length;
   return (
     <TouchableOpacity style={s.poll} activeOpacity={0.92} onPress={onPress} testID={`poll-${poll.id}`}>
       <LinearGradient colors={['#2A1F06', '#120D03']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
@@ -26,7 +27,7 @@ export default function PollCard({ poll, onPress }: { poll: any; onPress: () => 
             ? <Image key={c.id} source={{ uri: assetUrl(c.photo_url) }} style={[s.avatar, { marginLeft: i ? -10 : 0 }]} />
             : <View key={c.id} style={[s.avatar, s.avatarEmpty, { marginLeft: i ? -10 : 0 }]}><Text style={s.avatarTxt}>{(c.name || '?')[0]}</Text></View>
         ))}
-        <Text style={s.pollCount}>{poll.candidate_count ?? (poll.candidates || []).length} contestants</Text>
+        <Text style={s.pollCount}>{count} {count === 1 ? 'contestant' : 'contestants'}</Text>
       </View>
       <View style={s.pollCta}>
         <Text style={s.pollCtaTxt}>{poll.my_vote ? 'You voted today ✓' : live ? 'Vote free' : 'See contestants'}</Text>
