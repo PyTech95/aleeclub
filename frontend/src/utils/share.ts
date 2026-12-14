@@ -1,6 +1,6 @@
 import { Platform, Share, Linking } from 'react-native';
 
-const WEB_APP_URL = (process.env.EXPO_PUBLIC_WEB_URL || 'https://app.aleeclub.online').replace(/\/+$/, '');
+const WEB_APP_URL = (process.env.EXPO_PUBLIC_WEB_URL || 'https://app.aleeclub.io').replace(/\/+$/, '');
 
 export function eventLink(id: string) {
   return `${WEB_APP_URL}/event/${id}`;

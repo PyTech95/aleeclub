@@ -12,7 +12,7 @@ const COMPANY_NAME = 'Alee Club';
 const APP_NAME = 'Alee Club';
 const WEBSITE_URL = 'https://www.aleeclub.net';
 // Public page for account deletion requests (served by the web build of this app).
-const DELETE_URL = process.env.EXPO_PUBLIC_DELETE_ACCOUNT_URL || 'https://app.aleeclub.net/delete-account';
+const DELETE_URL = process.env.EXPO_PUBLIC_DELETE_ACCOUNT_URL || 'https://app.aleeclub.io/delete-account';
 
 export default function PrivacyPolicyPage() {
   const router = useRouter();

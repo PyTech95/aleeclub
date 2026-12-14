@@ -1,8 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Image, ScrollView, TouchableOpacity, useWindowDimensions, NativeSyntheticEvent, NativeScrollEvent } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../src/context/AuthContext';
@@ -47,12 +47,17 @@ export default function Welcome() {
   const [index, setIndex] = useState(0);
   const scroller = useRef<ScrollView>(null);
 
-  useEffect(() => {
-    if (!loading && user) {
+  // Send a signed-in person on to the app, but ONLY while this welcome screen is the one on top.
+  // After login this screen stays underneath the tabs; if it reacted to every change of `user`
+  // (e.g. the Profile tab refreshing the profile), it would replace the tabs and throw the
+  // person back to Home. Depend on the id/role only, not the whole user object.
+  useFocusEffect(useCallback(() => {
+    if (!loading && user?.id) {
       if (user.role === 'admin') router.replace('/admin');
       else router.replace('/(tabs)/home');
     }
-  }, [user, loading]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id, user?.role, loading]));
 
   if (loading) {
     return (

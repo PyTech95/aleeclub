@@ -32,7 +32,8 @@ function Root() {
         }}
       >
         <Stack.Screen name="index" options={{ animation: 'fade' }} />
-        <Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
+        {/* No swipe-back from the tabs to the welcome screen */}
+        <Stack.Screen name="(tabs)" options={{ animation: 'fade', gestureEnabled: false }} />
       </Stack>
     </GestureHandlerRootView>
   );
