@@ -3,15 +3,18 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { api } from '../../src/api';
 import { theme, themed, fg } from '../../src/theme';
 import GoldButton from '../../src/components/GoldButton';
 import { openRazorpayCheckout } from '../../src/utils/razorpay';
 import OfflinePayOptions from '../../src/components/OfflinePayOptions';
+import { IN_APP_PAYMENTS } from '../../src/utils/payments';
 
 export default function Payment() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  // iOS app: no in-app payment; the team emails payment details. (Constant per platform, so hook order is stable.)
+  if (!IN_APP_PAYMENTS) return <Redirect href={`/track/${id}`} />;
   const router = useRouter();
   const [appd, setAppd] = useState<any>(null);
   const [order, setOrder] = useState<any>(null);

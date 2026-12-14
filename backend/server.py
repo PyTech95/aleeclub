@@ -1059,8 +1059,37 @@ async def create_application(body: ApplicationCreate, user: dict = Depends(get_c
             "read": False,
             "created_at": now_iso(),
         })
+        asyncio.create_task(_email_registration(user, event, doc))
     doc.pop("_id", None)
     return doc
+
+
+async def _email_registration(user: dict, event: dict, app_doc: dict) -> None:
+    """Emails the registration confirmation to the participant and a copy to the support inbox."""
+    if not SMTP_HOST:
+        return
+    try:
+        s = await db.settings.find_one({"_id": "site"}) or {}
+        support = (s.get("support_email") or DEFAULT_SETTINGS["support_email"]).strip()
+        reg_no = f"ALEE-{str(app_doc['id'])[:8].upper()}"
+        fee = int(app_doc.get("fee") or 0)
+        fee_line = (f"Registration fee: Rs {fee // 100}. Our team will email you how to pay it.\n"
+                    if fee > 0 and app_doc.get("payment_status") != "paid" else "")
+        name = app_doc.get("full_name") or user.get("name") or "there"
+        body = (f"Hi {name},\n\nYour registration for {event.get('title', 'the audition')} is received.\n"
+                f"Registration number: {reg_no}\n{fee_line}\n"
+                f"Track your application in the Alee Club app (Journey tab).\n"
+                f"Questions? Reply to this email or write to {support}.\n\nTeam Alee Club")
+        email = (user.get("email") or "").strip()
+        if email and not email.endswith(".local"):
+            await send_email(email, f"Registration received: {event.get('title', 'Alee Club')} ({reg_no})", body)
+        if support:
+            info = (f"New registration {reg_no} for {event.get('title')}\n"
+                    f"Name: {name}\nEmail: {email}\nPhone: {app_doc.get('phone') or user.get('phone') or ''}\n"
+                    f"City: {app_doc.get('city') or ''}\nFee: Rs {fee // 100} ({app_doc.get('payment_status')})\n")
+            await send_email(support, f"New registration {reg_no}: {event.get('title')}", info)
+    except Exception as e:  # never break registration because of email
+        logger.warning("registration email failed: %s", e)
 
 
 @api.get("/applications/mine")

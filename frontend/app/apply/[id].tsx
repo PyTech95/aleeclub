@@ -11,6 +11,7 @@ import { useAuth } from '../../src/context/AuthContext';
 import { theme, themed, fg } from '../../src/theme';
 import GoldButton from '../../src/components/GoldButton';
 import { openRazorpayCheckout } from '../../src/utils/razorpay';
+import { IN_APP_PAYMENTS, OFFLINE_FEE_NOTE } from '../../src/utils/payments';
 
 const notify = (title: string, msg: string) => {
   if (Platform.OS === 'web') window.alert(`${title}\n\n${msg}`);
@@ -114,7 +115,7 @@ export default function Apply() {
           phone: user.phone || form.phone, city: user.city || form.city, age: user.age || ageNum,
         }).catch(() => {});
       }
-      if (data.fee > 0 && data.payment_status !== 'paid') setStep('pay');
+      if (IN_APP_PAYMENTS && data.fee > 0 && data.payment_status !== 'paid') setStep('pay');
       else setStep('done');
     } catch (e: any) {
       notify('Error', e?.response?.data?.detail || 'Submission failed');
@@ -157,7 +158,8 @@ export default function Apply() {
       </View>
     );
   }
-  const stepIdx = step === 'form' ? 0 : step === 'pay' ? 1 : 2;
+  const stepLabels = IN_APP_PAYMENTS ? ['Details', 'Payment', 'Done'] : ['Details', 'Done'];
+  const stepIdx = step === 'form' ? 0 : step === 'pay' ? 1 : stepLabels.length - 1;
 
   const ebFee = event.early_bird_fee || 0;
   const ebDeadline = event.early_bird_deadline || '';
@@ -178,7 +180,7 @@ export default function Apply() {
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={{ padding: 24, paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
           <View style={styles.steps}>
-            {['Details', 'Payment', 'Done'].map((l, i) => (
+            {stepLabels.map((l, i) => (
               <React.Fragment key={l}>
                 <View style={styles.stepItem}>
                   <View style={[styles.stepDot, i <= stepIdx && styles.stepDotOn]}>
@@ -186,7 +188,7 @@ export default function Apply() {
                   </View>
                   <Text style={[styles.stepLbl, i <= stepIdx && { color: theme.gold }]}>{l}</Text>
                 </View>
-                {i < 2 ? <View style={[styles.stepLine, i < stepIdx && { backgroundColor: theme.gold }]} /> : null}
+                {i < stepLabels.length - 1 ? <View style={[styles.stepLine, i < stepIdx && { backgroundColor: theme.gold }]} /> : null}
               </React.Fragment>
             ))}
           </View>
@@ -198,9 +200,9 @@ export default function Apply() {
                 <View key={a.id} style={styles.exCard}>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.exName}>{a.full_name}</Text>
-                    <Text style={styles.eventMeta}>ALEE-{String(a.id).slice(0, 8).toUpperCase()} · {a.payment_status === 'pending' ? 'Fee pending' : 'Confirmed'}</Text>
+                    <Text style={styles.eventMeta}>ALEE-{String(a.id).slice(0, 8).toUpperCase()} · {a.payment_status === 'pending' ? (IN_APP_PAYMENTS ? 'Fee pending' : 'Registered') : 'Confirmed'}</Text>
                   </View>
-                  {a.payment_status === 'pending'
+                  {a.payment_status === 'pending' && IN_APP_PAYMENTS
                     ? <GoldButton small title="Pay now" onPress={() => router.push(`/payment/${a.id}`)} />
                     : <GoldButton small variant="secondary" title="Track" onPress={() => router.push(`/track/${a.id}`)} />}
                 </View>
@@ -281,7 +283,7 @@ export default function Apply() {
                 {ebActive && <Text style={styles.priceSave}>Save ₹{Math.round((event.fee - ebFee) / 100)} — ends {ebDeadline}</Text>}
               </View>
 
-              <GoldButton title={displayFee > 0 ? `Continue to Pay ₹${Math.round(displayFee / 100)}` : 'Complete Registration'} onPress={submit} loading={loading} testID="continue-pay" />
+              <GoldButton title={IN_APP_PAYMENTS && displayFee > 0 ? `Continue to Pay ₹${Math.round(displayFee / 100)}` : 'Complete Registration'} onPress={submit} loading={loading} testID="continue-pay" />
             </>
           )}
 
@@ -322,6 +324,9 @@ export default function Apply() {
               </View>
               <Text style={styles.doneTitle}>Registration Complete!</Text>
               <Text style={styles.doneSub}>You are now part of the Alee Club journey.</Text>
+              {!IN_APP_PAYMENTS && createdApp.fee > 0 && createdApp.payment_status !== 'paid' ? (
+                <Text style={[styles.doneSub, { marginTop: 8 }]}>{OFFLINE_FEE_NOTE}</Text>
+              ) : null}
 
               <View style={styles.regNumCard}>
                 <Text style={styles.regLabel}>YOUR REGISTRATION NUMBER</Text>
