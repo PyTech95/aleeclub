@@ -9,6 +9,12 @@ name: iOS App Store build
 
 on:
   workflow_dispatch:
+    inputs:
+      task:
+        description: "build = build and upload the app; metadata = upload screenshots and App Review details only"
+        type: choice
+        options: [build, metadata]
+        default: build
   push:
     paths:
       - .github/ios/trigger
@@ -18,7 +24,29 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  metadata:
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'metadata'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Upload screenshots and App Review details
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_ID: 6FXFKCT55Q
+          ASC_ISSUER_ID: c65ab95e-1501-4eb2-8008-46bb490fbd81
+          APP_ID: "6846374799"
+          VERSION: 1.0.0
+        run: |
+          mkdir -p "$RUNNER_TEMP/keys"; export KEY_PATH="$RUNNER_TEMP/keys/key.p8"
+          printf '%s\n' "$ASC_KEY_P8" | tr -d '\r' > "$KEY_PATH"
+          node .github/ios/asc-metadata.mjs
+          rm -rf "$RUNNER_TEMP/keys"
+
   ios:
+    if: github.event_name != 'workflow_dispatch' || inputs.task != 'metadata'
     runs-on: macos-26
     timeout-minutes: 90
     env:
