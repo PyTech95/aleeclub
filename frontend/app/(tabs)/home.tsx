@@ -223,6 +223,20 @@ export default function Home() {
           ))}
         </View>
 
+        {/* Paper application form, online (not in the iOS app: it involves fee payment) */}
+        {IN_APP_PAYMENTS && (
+          <TouchableOpacity style={[styles.pad, { marginTop: 18 }]} onPress={() => { tap(); router.push('/register-form' as any); }} testID="home-regform">
+            <View style={styles.formCard}>
+              <View style={styles.quickIcon}><Ionicons name="clipboard-outline" size={20} color={theme.gold} /></View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.formTitle}>Already paid the registration amount?</Text>
+                <Text style={styles.formSub}>Fill your application form here. Not registered yet? Start here too.</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={theme.gold} />
+            </View>
+          </TouchableOpacity>
+        )}
+
         {/* Auditions carousel */}
         <View style={styles.section}>
           <View style={styles.pad}>
@@ -365,6 +379,9 @@ const styles = themed(() => ({
   nextBtnTxt: { color: '#000', fontSize: 15, fontWeight: '700' },
 
   quickRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 22 },
+  formCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 18, borderWidth: 1, borderColor: 'rgba(212,175,55,0.35)', backgroundColor: 'rgba(212,175,55,0.07)' },
+  formTitle: { color: theme.white, fontSize: 15, fontWeight: '700' },
+  formSub: { color: theme.textSecondary, fontSize: 12, marginTop: 3, lineHeight: 17 },
   quick: { alignItems: 'center', gap: 8, width: '23%' },
   quickIcon: { width: 58, height: 58, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.raised, borderWidth: 1, borderColor: 'rgba(212,175,55,0.22)' },
   quickTxt: { color: theme.white, fontSize: 11, fontWeight: '600', textAlign: 'center' },

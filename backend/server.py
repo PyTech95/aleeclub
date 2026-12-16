@@ -3504,6 +3504,294 @@ async def _scheduler_loop() -> None:
         await asyncio.sleep(30)
 
 
+# ---------------- Registration forms (offline-paid & new participants) ----------------
+# A public form (no login needed) that replaces the paper "Application Form". Two kinds:
+#   mode="paid": already paid the registration fee offline (Paytm / GPay / cash / cheque) and now fills the form.
+#   mode="new":  not registered yet: pays by UPI first, and the form cannot be sent without the payment screenshot.
+# Photos and payment screenshots are kept inside the submission and only admins can see them.
+AUDITION_CITIES = ["Ahmedabad", "Bengaluru", "Chandigarh", "Delhi", "Hyderabad", "Indore", "Jaipur",
+                   "Kolkata", "Lucknow", "Mumbai", "Nagpur", "Patna", "Pune"]
+MEDIA_PREFS = ["still_modeling", "tv_serials", "movies", "ramp_modeling"]
+HEARD_FROM = ["print_ad", "facebook", "instagram", "news_channel", "fm_channel", "friends", "other"]
+PAY_METHODS = ["paytm", "gpay", "phonepe", "upi", "bank", "cash", "cheque", "dd", "other"]
+REGFORM_STATUSES = ["submitted", "verified", "needs_info", "rejected"]
+REGFORM_DEFAULTS = {
+    "open": True,
+    "title": "Alee Club 29th Miss & Mr Teen India 2027",
+    "subtitle": "An IQ and personality contest, in the awareness of HIV/AIDS",
+    "fee": 1200,  # rupees
+    "pay_number": "9999907042",  # Paytm / Google Pay number
+    "upi_id": "",
+    "pay_name": "Alee Club",
+    "cities": AUDITION_CITIES,
+    "note": "",
+}
+
+
+async def _regform_settings() -> dict:
+    s = await db.settings.find_one({"_id": "regform"}) or {}
+    return {**REGFORM_DEFAULTS, **{k: v for k, v in s.items() if k != "_id"}}
+
+
+class RegFormCreate(BaseModel):
+    mode: Literal["paid", "new"]
+    # (1) Candidate
+    full_name: str = Field(..., min_length=2, max_length=80)
+    mobile: str = Field(..., max_length=20)
+    dob: str = Field(..., max_length=10)  # YYYY-MM-DD
+    sex: Literal["female", "male", "other"]
+    # (3) Address
+    address: str = Field(..., min_length=3, max_length=300)
+    city: str = Field(..., min_length=2, max_length=60)
+    pin_code: str = Field("", max_length=10)
+    phone_res: str = Field("", max_length=20)
+    email: Optional[EmailStr] = None
+    # (4)-(8) School and parents
+    school: str = Field("", max_length=150)
+    branch: str = Field("", max_length=80)  # class / course / branch
+    father_name: str = Field("", max_length=80)
+    father_phone: str = Field("", max_length=20)
+    father_occupation: str = Field("", max_length=200)
+    mother_name: str = Field("", max_length=80)
+    mother_phone: str = Field("", max_length=20)
+    mother_occupation: str = Field("", max_length=200)
+    # (9)-(11)
+    height: str = Field("", max_length=20)
+    weight: str = Field("", max_length=10)
+    complexion: str = Field("", max_length=30)
+    # (12)-(16)
+    media_preference: str = Field("", max_length=30)
+    media_reason: str = Field("", max_length=1000)
+    heard_from: str = Field("", max_length=30)
+    cultural_activities: str = Field("", max_length=1500)
+    why_participate: str = Field("", max_length=1500)
+    audition_city: str = Field(..., max_length=40)
+    # Guardian + declaration
+    guardian_name: str = Field("", max_length=80)
+    guardian_relation: str = Field("", max_length=40)
+    declaration: bool = False
+    # Payment
+    payment_method: str = Field("", max_length=20)
+    transaction_id: str = Field("", max_length=60)
+    payment_date: str = Field("", max_length=10)
+    amount_paid: Optional[int] = Field(None, ge=0, le=1_000_000)
+    payment_screenshot: str = ""  # data URI
+    # Photos
+    photo: str = ""  # passport size (required)
+    full_photo: str = ""  # optional full-length photo
+    source: str = Field("", max_length=20)  # web / android / ios
+
+
+def _age_from_dob(dob: str) -> int:
+    try:
+        d = datetime.strptime(dob, "%Y-%m-%d").date()
+    except ValueError:
+        raise HTTPException(400, "Enter date of birth as DD/MM/YYYY")
+    t = datetime.now(IST).date()
+    age = t.year - d.year - ((t.month, t.day) < (d.month, d.day))
+    if not 3 <= age <= 60:
+        raise HTTPException(400, "Please check the date of birth")
+    return age
+
+
+def _image_or_400(value: str, label: str, required: bool) -> str:
+    v = (value or "").strip()
+    if not v:
+        if required:
+            raise HTTPException(400, f"Please upload the {label}")
+        return ""
+    _check_photo(v, label.capitalize())
+    if not re.match(r"^data:image/[\w.+-]+;base64,", v):
+        raise HTTPException(400, f"The {label} must be an image (JPG or PNG)")
+    return v
+
+
+def regform_ref(fid: str) -> str:
+    return f"AC-{str(fid)[:6].upper()}"
+
+
+@api.get("/registration-forms/config")
+async def regform_config():
+    s = await _regform_settings()
+    return {k: s[k] for k in ("open", "title", "subtitle", "fee", "pay_number", "upi_id", "pay_name", "cities", "note")} | {
+        "media_preferences": MEDIA_PREFS, "heard_from": HEARD_FROM, "payment_methods": PAY_METHODS,
+    }
+
+
+@api.post("/registration-forms")
+async def submit_regform(body: RegFormCreate, request: Request, user: Optional[dict] = Depends(optional_user)):
+    rate_limit(f"regform:{client_ip(request)}", 15, 3600)
+    s = await _regform_settings()
+    if not s.get("open", True):
+        raise HTTPException(400, "This form is closed right now. Please contact Alee Club.")
+    mobile = normalize_phone(body.mobile)
+    age = _age_from_dob(body.dob)
+    if body.audition_city not in (s.get("cities") or AUDITION_CITIES):
+        raise HTTPException(400, "Please choose your audition city")
+    if not body.declaration:
+        raise HTTPException(400, "Please tick the declaration at the end of the form")
+    if age < 18 and not (body.guardian_name.strip() and body.guardian_relation.strip()):
+        raise HTTPException(400, "For participants under 18, enter the name and relationship of the parent / guardian")
+    if body.media_preference and body.media_preference not in MEDIA_PREFS:
+        raise HTTPException(400, "Invalid media preference")
+    if body.heard_from and body.heard_from not in HEARD_FROM:
+        raise HTTPException(400, "Invalid option for 'how did you come to know'")
+    if body.payment_method and body.payment_method not in PAY_METHODS:
+        raise HTTPException(400, "Invalid payment method")
+    photo = _image_or_400(body.photo, "photo", True)
+    full_photo = _image_or_400(body.full_photo, "full-length photo", False)
+    # New registrations can't be sent without proof of payment. Already-paid participants need a screenshot
+    # OR the transaction id / cheque number (old payments may not have a screenshot any more).
+    shot = _image_or_400(body.payment_screenshot, "payment screenshot", body.mode == "new")
+    txn = body.transaction_id.strip()
+    if body.mode == "paid" and not shot and not txn:
+        raise HTTPException(400, "Upload the payment screenshot or enter the transaction id / cheque number")
+
+    name = re.sub(r"\s+", " ", body.full_name).strip()
+    dup = await db.registration_forms.find_one(
+        {"mobile": mobile, "full_name": {"$regex": f"^{re.escape(name)}$", "$options": "i"}, "status": {"$ne": "rejected"}},
+        {"_id": 0, "id": 1})
+    if dup:
+        raise HTTPException(400, f"A form for {name} with this mobile number is already submitted (reference {regform_ref(dup['id'])}). "
+                                 "Contact Alee Club to make changes.")
+
+    fid = str(uuid.uuid4())
+    data = body.dict(exclude={"photo", "full_photo", "payment_screenshot", "mobile", "full_name", "email"})
+    doc = {
+        **data,
+        "id": fid,
+        "ref": regform_ref(fid),
+        "full_name": name,
+        "mobile": mobile,
+        "email": (str(body.email).lower() if body.email else ""),
+        "age": age,
+        "transaction_id": txn,
+        "photo": photo,
+        "full_photo": full_photo,
+        "payment_screenshot": shot,
+        "has_screenshot": bool(shot),
+        "contest": s.get("title", ""),
+        "fee": int(s.get("fee") or 0),
+        "status": "submitted",
+        "admin_note": "",
+        "user_id": (user or {}).get("id", ""),
+        "ip": client_ip(request),
+        "created_at": now_iso(),
+        "updated_at": now_iso(),
+    }
+    await db.registration_forms.insert_one(doc)
+    asyncio.create_task(_email_regform(doc))
+    return {"id": fid, "ref": doc["ref"], "status": "submitted"}
+
+
+async def _email_regform(doc: dict) -> None:
+    if not SMTP_HOST:
+        return
+    try:
+        site = await db.settings.find_one({"_id": "site"}) or {}
+        support = (site.get("support_email") or DEFAULT_SETTINGS["support_email"]).strip()
+        kind = "Already paid (offline)" if doc["mode"] == "paid" else "New registration"
+        if doc.get("email"):
+            await send_email(doc["email"], f"Form received: {doc.get('contest')} ({doc['ref']})",
+                             f"Hi {doc['full_name']},\n\nWe have received your application form for {doc.get('contest')}.\n"
+                             f"Reference number: {doc['ref']}\nAudition city: {doc.get('audition_city')}\n\n"
+                             f"Our team will check your payment and contact you on {doc['mobile'][2:]}.\n"
+                             f"Questions? Write to {support}.\n\nTeam Alee Club")
+        if support:
+            await send_email(support, f"New form {doc['ref']} ({kind}): {doc['full_name']}",
+                             f"{kind}\nName: {doc['full_name']}\nMobile: {doc['mobile']}\nEmail: {doc.get('email')}\n"
+                             f"City: {doc.get('city')} | Audition: {doc.get('audition_city')}\nAge: {doc.get('age')}\n"
+                             f"Transaction id: {doc.get('transaction_id') or '-'} | Screenshot: {'yes' if doc.get('has_screenshot') else 'no'}\n"
+                             f"Open Admin > Registration Forms to verify.")
+    except Exception as e:
+        logger.warning("registration form email failed: %s", e)
+
+
+_REGFORM_LIST_FIELDS = {"_id": 0, "photo": 0, "full_photo": 0, "payment_screenshot": 0}
+
+
+@api.get("/admin/registration-forms")
+async def admin_regforms(mode: str = "", status: str = "", q: str = "", admin: dict = Depends(require_admin)):
+    query: dict = {}
+    if mode in ("paid", "new"):
+        query["mode"] = mode
+    if status in REGFORM_STATUSES:
+        query["status"] = status
+    q = q.strip()
+    if q:
+        rx = {"$regex": re.escape(q), "$options": "i"}
+        query["$or"] = [{"full_name": rx}, {"mobile": rx}, {"ref": rx}, {"email": rx}, {"transaction_id": rx}, {"city": rx}]
+    items = await db.registration_forms.find(query, _REGFORM_LIST_FIELDS).sort("created_at", -1).to_list(2000)
+    counts = {}
+    async for r in db.registration_forms.aggregate([{"$group": {"_id": {"mode": "$mode", "status": "$status"}, "n": {"$sum": 1}}}]):
+        counts[f"{r['_id'].get('mode')}:{r['_id'].get('status')}"] = r["n"]
+    return {"items": items, "counts": counts}
+
+
+@api.get("/admin/registration-forms/settings")
+async def admin_regform_settings(admin: dict = Depends(require_admin)):
+    return await _regform_settings()
+
+
+class RegFormSettingsUpdate(BaseModel):
+    open: Optional[bool] = None
+    title: Optional[str] = Field(None, max_length=120)
+    subtitle: Optional[str] = Field(None, max_length=200)
+    fee: Optional[int] = Field(None, ge=0, le=1_000_000)
+    pay_number: Optional[str] = Field(None, max_length=20)
+    upi_id: Optional[str] = Field(None, max_length=80)
+    pay_name: Optional[str] = Field(None, max_length=80)
+    cities: Optional[List[str]] = None
+    note: Optional[str] = Field(None, max_length=500)
+
+
+@api.put("/admin/registration-forms/settings")
+async def admin_regform_settings_update(body: RegFormSettingsUpdate, admin: dict = Depends(require_admin)):
+    upd = {k: v for k, v in body.dict().items() if v is not None}
+    if "cities" in upd:
+        upd["cities"] = [c.strip()[:40] for c in upd["cities"] if c and c.strip()][:40]
+        if not upd["cities"]:
+            raise HTTPException(400, "Add at least one audition city")
+    if upd:
+        await db.settings.update_one({"_id": "regform"}, {"$set": upd}, upsert=True)
+        await audit(admin, "regform.settings", "regform", {"fields": sorted(upd.keys())})
+    return await _regform_settings()
+
+
+@api.get("/admin/registration-forms/{fid}")
+async def admin_regform_get(fid: str, admin: dict = Depends(require_admin)):
+    doc = await db.registration_forms.find_one({"id": fid}, {"_id": 0})
+    if not doc:
+        raise HTTPException(404, "Form not found")
+    return doc
+
+
+class RegFormStatus(BaseModel):
+    status: Literal["submitted", "verified", "needs_info", "rejected"]
+    admin_note: str = Field("", max_length=1000)
+
+
+@api.put("/admin/registration-forms/{fid}")
+async def admin_regform_status(fid: str, body: RegFormStatus, admin: dict = Depends(require_admin)):
+    res = await db.registration_forms.update_one(
+        {"id": fid}, {"$set": {"status": body.status, "admin_note": body.admin_note.strip(), "updated_at": now_iso(),
+                               "reviewed_by": admin.get("name") or admin.get("email", ""), "reviewed_at": now_iso()}})
+    if not res.matched_count:
+        raise HTTPException(404, "Form not found")
+    await audit(admin, "regform.status", fid, {"status": body.status})
+    return await db.registration_forms.find_one({"id": fid}, _REGFORM_LIST_FIELDS)
+
+
+@api.delete("/admin/registration-forms/{fid}")
+async def admin_regform_delete(fid: str, admin: dict = Depends(require_admin)):
+    doc = await db.registration_forms.find_one({"id": fid}, {"_id": 0, "ref": 1, "full_name": 1})
+    if not doc:
+        raise HTTPException(404, "Form not found")
+    await db.registration_forms.delete_one({"id": fid})
+    await audit(admin, "regform.delete", fid, {"ref": doc.get("ref"), "name": doc.get("full_name")})
+    return {"ok": True}
+
+
 @app.on_event("startup")
 async def spotlight_startup():
     try:
@@ -3515,6 +3803,8 @@ async def spotlight_startup():
         await db.event_updates.create_index([("event_id", 1), ("created_at", -1)])
         await db.campaigns.create_index([("status", 1), ("schedule_at", 1)])
         await db.results.create_index([("status", 1), ("publish_at", 1)])
+        await db.registration_forms.create_index("id", unique=True)
+        await db.registration_forms.create_index([("mobile", 1), ("created_at", -1)])
     except Exception as e:
         logger.warning(f"index error: {e}")
     if SCHEDULER_ENABLED:

@@ -7,6 +7,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     group: 'Operations',
     items: [
       { href: '/admin/applications', icon: 'document-text', title: 'Applications', sub: 'Review · approve · reject' },
+      { href: '/admin/registration-forms', icon: 'clipboard', title: 'Registration Forms', sub: 'Paid & new forms, share link' },
       { href: '/admin/candidates', icon: 'person', title: 'Candidates', sub: 'Search, filter, export' },
       { href: '/admin/events', icon: 'calendar', title: 'Events', sub: 'Create or edit events' },
       { href: '/admin/judging', icon: 'trophy', title: 'Judging & Scores', sub: 'Score and rank candidates' },
